@@ -33,7 +33,7 @@ This extension lives in the [media-mock](https://github.com/eatsjobs/media-mock)
 
 ### Prerequisites
 
-- Node.js 22+ and pnpm (`corepack enable`)
+- Node.js 26 (pinned in the repo's `.nvmrc`) and pnpm (`corepack enable`)
 
 ### Installation
 

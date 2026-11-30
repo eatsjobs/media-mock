@@ -25,7 +25,7 @@ The same mock, driven from a popup in Chrome, Firefox or Safari, for manual test
 
 ## Contributing
 
-The repository is a pnpm workspace (`corepack enable`):
+The repository is a pnpm workspace on Node 26 (`nvm use`, then `corepack enable`):
 
 ```bash
 pnpm install

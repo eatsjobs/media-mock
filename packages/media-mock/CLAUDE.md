@@ -42,7 +42,7 @@ Breaking changes since 1.x are documented in `MIGRATION.md`, which must be updat
 
 ## Development Commands
 
-This project uses **pnpm** as its package manager (pinned via the root `packageManager` field; enable with `corepack enable`). These commands work from the repo root, which delegates to this package, or from this directory.
+This project uses **pnpm** as its package manager (pinned via the root `packageManager` field; enable with `corepack enable`) on Node 26 (root `.nvmrc`). These commands work from the repo root, which delegates to this package, or from this directory.
 
 ```bash
 # Install dependencies

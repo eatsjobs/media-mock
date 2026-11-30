@@ -27,7 +27,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: '22.x'
+          node-version-file: .nvmrc
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -67,7 +67,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -107,15 +107,21 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
-          # Node >= 22.14 is required for npm OIDC trusted publishing
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: 'pnpm'
 
-      # Trusted publishing (OIDC) requires npm CLI >= 11.5.1, which is newer
-      # than the npm bundled with Node. changeset publish shells out to this
-      # global npm, so it must be upgraded here.
-      - name: Upgrade npm for OIDC trusted publishing
-        run: npm install -g npm@latest
+      # Trusted publishing (OIDC) needs npm CLI >= 11.5.1; changeset publish
+      # shells out to this global npm. Node 26 bundles a new enough one (11.20),
+      # so it is no longer upgraded here — but fail loudly, before anything is
+      # published, if .nvmrc ever points at a Node whose npm is too old.
+      - name: Check npm supports OIDC trusted publishing
+        run: |
+          npm --version
+          node -e '
+            const [major, minor, patch] = process.argv[1].split(".").map(Number);
+            const ok = major > 11 || (major === 11 && (minor > 5 || (minor === 5 && patch >= 1)));
+            if (!ok) { console.error("npm " + process.argv[1] + " is older than 11.5.1, which trusted publishing needs."); process.exit(1); }
+          ' "$(npm --version)"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -169,7 +175,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: '24'
+          node-version-file: .nvmrc
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -219,7 +225,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -269,7 +275,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: 'pnpm'
 
       - name: Install dependencies

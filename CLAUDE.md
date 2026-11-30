@@ -15,7 +15,7 @@ At the root: `.changeset/`, `.github/workflows/`, `scripts/publish.mjs`, `biome.
 
 ## Commands
 
-This project uses **pnpm** (pinned via `packageManager`; enable with `corepack enable`). Run everything from the root:
+This project uses **Node 26** (pinned in `.nvmrc`, which CI also reads; `nvm use`) and **pnpm** (pinned via `packageManager`; enable with `corepack enable`). Run everything from the root:
 
 ```bash
 pnpm install          # one lockfile for both packages
