@@ -82,5 +82,5 @@ jobs:
           pnpm --filter @eatsjobs/media-mock-browser-extension build:firefox
 
       - name: Check build outputs
-        working-directory: packages/browser-extension
+        working-directory: packages/media-mock-extension
         run: ls -d .output/chrome-mv3 .output/firefox-mv2

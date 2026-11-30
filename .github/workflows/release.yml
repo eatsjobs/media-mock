@@ -234,7 +234,7 @@ jobs:
           pnpm --filter @eatsjobs/media-mock-browser-extension build:firefox
 
       - name: Zip Chrome and Firefox
-        working-directory: packages/browser-extension/.output
+        working-directory: packages/media-mock-extension/.output
         run: |
           (cd chrome-mv3 && zip -qr "$GITHUB_WORKSPACE/@eatsjobs-media-mock-browser-extension-chrome-v$VERSION.zip" .)
           (cd firefox-mv2 && zip -qr "$GITHUB_WORKSPACE/@eatsjobs-media-mock-browser-extension-firefox-v$VERSION.zip" .)
@@ -284,7 +284,7 @@ jobs:
           pnpm --filter @eatsjobs/media-mock-browser-extension build:safari-ios
 
       - name: Zip Safari and Safari iOS
-        working-directory: packages/browser-extension/.output
+        working-directory: packages/media-mock-extension/.output
         run: |
           (cd safari-mv2 && zip -qr "$GITHUB_WORKSPACE/@eatsjobs-media-mock-browser-extension-safari-v$VERSION.zip" .)
           (cd safari-mv2-ios && zip -qr "$GITHUB_WORKSPACE/@eatsjobs-media-mock-browser-extension-safari-ios-v$VERSION.zip" .)

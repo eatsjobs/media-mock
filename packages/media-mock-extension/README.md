@@ -29,7 +29,7 @@ Then:
 
 ## 🚀 Build from source
 
-This extension lives in the [media-mock](https://github.com/eatsjobs/media-mock) monorepo as `packages/browser-extension` and bundles the library from the same checkout.
+This extension lives in the [media-mock](https://github.com/eatsjobs/media-mock) monorepo as `packages/media-mock-extension` and bundles the library from the same checkout.
 
 ### Prerequisites
 
@@ -57,7 +57,7 @@ This extension lives in the [media-mock](https://github.com/eatsjobs/media-mock)
    pnpm --filter @eatsjobs/media-mock-browser-extension build:safari
    ```
 
-   Output goes to `packages/browser-extension/.output/`.
+   Output goes to `packages/media-mock-extension/.output/`.
 
 3. **Load the extension**:
 

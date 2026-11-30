@@ -20,7 +20,7 @@ coverage/
 # Browser extension (WXT) build output and generated files
 .output
 .wxt
-packages/browser-extension/public/media-mock.umd.min.js
+packages/media-mock-extension/public/media-mock.umd.min.js
 
 # Per-user Xcode state
 **/xcuserdata/

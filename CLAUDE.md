@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A pnpm workspace with two packages. The root `package.json` is private and never published.
 
 - **`packages/media-mock`**: `@eatsjobs/media-mock`, the library published to npm and JSR. Guidance: `packages/media-mock/CLAUDE.md`.
-- **`packages/browser-extension`**: `@eatsjobs/media-mock-browser-extension`, a WXT extension for Chrome, Firefox, Safari and Safari iOS that injects the library's UMD build into pages. It is private: it ships as zips on GitHub Releases, never to npm. Guidance: `packages/browser-extension/CLAUDE.md`.
+- **`packages/media-mock-extension`**: `@eatsjobs/media-mock-browser-extension`, a WXT extension for Chrome, Firefox, Safari and Safari iOS that injects the library's UMD build into pages. It is private: it ships as zips on GitHub Releases, never to npm. Guidance: `packages/media-mock-extension/CLAUDE.md`.
 
 The extension depends on the library as `workspace:*` and copies `dist/main.umd.js` from it at build time, so it always bundles the library from the same commit. Build the library first; the extension's build stops with a message if you haven't.
 
@@ -49,7 +49,7 @@ If a release half-fails, use "Re-run failed jobs" on that run:
 
 - **JSR or extension jobs failed:** they reuse the `release` job's saved outputs, so a re-run finishes them.
 - **The `release` job failed before its tags reached GitHub:** a re-run goes through `scripts/publish.mjs`. That script never republishes a version npm already has, but it still creates the missing tags, so the rest of the release follows.
-- **The changesets step failed after pushing tags** (for example, a GitHub Release couldn't be created): a re-run reports nothing published. Create the missing release with `gh release create <tag> --verify-tag`. For the extension, build the zips locally (see `packages/browser-extension/README.md`) and attach them with `gh release upload <tag>`.
+- **The changesets step failed after pushing tags** (for example, a GitHub Release couldn't be created): a re-run reports nothing published. Create the missing release with `gh release create <tag> --verify-tag`. For the extension, build the zips locally (see `packages/media-mock-extension/README.md`) and attach them with `gh release upload <tag>`.
 
 Releases before the monorepo are tagged `v<version>`. The extension's earlier releases came from `eatsjobs/media-mock-extension` and keep their history here, with tags renamed to `@eatsjobs/media-mock-browser-extension@<version>`.
 

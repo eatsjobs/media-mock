@@ -17,11 +17,11 @@ npm install --save-dev @eatsjobs/media-mock
 
 Use it in automated tests to give the page under test a camera that shows an image, a video or your own canvas, on a device profile of your choice. **[Read the library docs →](packages/media-mock/README.md)** · [Migration guide](packages/media-mock/MIGRATION.md) · [Changelog](packages/media-mock/CHANGELOG.md)
 
-## [`packages/browser-extension`](packages/browser-extension) — the browser extension
+## [`packages/media-mock-extension`](packages/media-mock-extension) — the browser extension
 
 The same mock, driven from a popup in Chrome, Firefox or Safari, for manual testing on any site. Each release builds it from the same commit as the library.
 
-**[Download it from the latest release →](https://github.com/eatsjobs/media-mock/releases/latest)** (pick the zip for your browser and load it unpacked) · [Extension docs](packages/browser-extension/README.md)
+**[Download it from the latest release →](https://github.com/eatsjobs/media-mock/releases/latest)** (pick the zip for your browser and load it unpacked) · [Extension docs](packages/media-mock-extension/README.md)
 
 ## Contributing
 

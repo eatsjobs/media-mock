@@ -1,6 +1,6 @@
 # CLAUDE.md — `@eatsjobs/media-mock-browser-extension`
 
-This file provides guidance to Claude Code (claude.ai/code) when working on the browser extension in `packages/browser-extension`. Paths below are relative to this directory. The monorepo and the release process are described in the root `CLAUDE.md`.
+This file provides guidance to Claude Code (claude.ai/code) when working on the browser extension in `packages/media-mock-extension`. Paths below are relative to this directory. The monorepo and the release process are described in the root `CLAUDE.md`.
 
 ## Commands
 
