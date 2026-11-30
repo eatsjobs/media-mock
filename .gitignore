@@ -14,8 +14,16 @@ dist-ssr
 coverage/
 
 # Vitest browser-mode test artifacts (generated on failure)
-tests/__screenshots__/
+**/tests/__screenshots__/
 .vitest-attachments/
+
+# Browser extension (WXT) build output and generated files
+.output
+.wxt
+packages/media-mock-extension/public/media-mock.umd.min.js
+
+# Per-user Xcode state
+**/xcuserdata/
 
 # Editor directories and files
 .vscode/*

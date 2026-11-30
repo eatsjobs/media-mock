@@ -1,0 +1,4 @@
+# Coverage is collected inside packages/media-mock, so lcov paths are relative
+# to it (lib/main.ts). Map them back to their place in the repository.
+fixes:
+  - "::packages/media-mock/"

@@ -1,0 +1,92 @@
+{
+  "name": "@eatsjobs/media-mock",
+  "version": "2.6.1",
+  "description": "Mock navigator.mediaDevices in tests: fake webcams and microphones, device capabilities, constraints and getUserMedia errors, for Playwright, Vitest and DOM emulators.",
+  "homepage": "https://github.com/eatsjobs/media-mock#readme",
+  "bugs": {
+    "url": "https://github.com/eatsjobs/media-mock/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eatsjobs/media-mock.git",
+    "directory": "packages/media-mock"
+  },
+  "keywords": [
+    "media",
+    "mediaDevices",
+    "getUserMedia",
+    "mock",
+    "browser",
+    "testing",
+    "playwright",
+    "video",
+    "mocking",
+    "webcam",
+    "automated-testing",
+    "mock-media",
+    "ui-testing"
+  ],
+  "license": "MIT",
+  "umd:main": "./dist/main.umd.js",
+  "unpkg": "./dist/main.umd.js",
+  "jsdelivr": "./dist/main.umd.js",
+  "author": "@eatsjobs Pasquale Mangialavori",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist/**",
+    "README.md",
+    "MIGRATION.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "main": "./dist/main.cjs",
+  "module": "./dist/main.js",
+  "types": "./dist/main.d.ts",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "import": {
+        "types": "./dist/main.d.ts",
+        "default": "./dist/main.js"
+      },
+      "require": {
+        "types": "./dist/main.d.cts",
+        "default": "./dist/main.cjs"
+      }
+    }
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && tsdown",
+    "test": "vitest --run",
+    "test-coverage": "vitest --run --coverage",
+    "check-types": "attw --pack . --profile node16"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "~0.18.5",
+    "@arethetypeswrong/core": "~0.18.5",
+    "@types/node": "^25.9.1",
+    "@types/three": "^0.185.1",
+    "@vitest/browser": "^4.1.7",
+    "@vitest/browser-playwright": "^4.1.7",
+    "@vitest/coverage-istanbul": "^4.1.7",
+    "@vitest/ui": "^4.1.7",
+    "happy-dom": "^20.13.1",
+    "jsdom": "^30.0.1",
+    "playwright": "^1.60.0",
+    "publint": "^0.3.22",
+    "three": "^0.185.1",
+    "tsdown": "^0.22.14",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.14",
+    "vitest": "^4.1.7"
+  },
+  "engines": {
+    "pnpm": ">=9.0.0",
+    "node": ">=16.0.0"
+  }
+}

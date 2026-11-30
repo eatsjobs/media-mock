@@ -1,96 +1,25 @@
 {
-  "name": "@eatsjobs/media-mock",
-  "version": "2.6.1",
-  "description": "Mock navigator.mediaDevices in tests: fake webcams and microphones, device capabilities, constraints and getUserMedia errors, for Playwright, Vitest and DOM emulators.",
-  "homepage": "https://github.com/eatsjobs/media-mock#readme",
-  "bugs": {
-    "url": "https://github.com/eatsjobs/media-mock/issues"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/eatsjobs/media-mock.git"
-  },
-  "keywords": [
-    "media",
-    "mediaDevices",
-    "getUserMedia",
-    "mock",
-    "browser",
-    "testing",
-    "playwright",
-    "video",
-    "mocking",
-    "webcam",
-    "automated-testing",
-    "mock-media",
-    "ui-testing"
-  ],
-  "license": "MIT",
-  "packageManager": "pnpm@11.3.0",
-  "umd:main": "./dist/main.umd.js",
-  "unpkg": "./dist/main.umd.js",
-  "jsdelivr": "./dist/main.umd.js",
-  "author": "@eatsjobs Pasquale Mangialavori",
+  "name": "media-mock-monorepo",
+  "private": true,
   "type": "module",
-  "sideEffects": false,
-  "files": [
-    "dist/**",
-    "README.md",
-    "MIGRATION.md",
-    "LICENSE",
-    "CHANGELOG.md"
-  ],
-  "main": "./dist/main.cjs",
-  "module": "./dist/main.js",
-  "types": "./dist/main.d.ts",
-  "exports": {
-    "./package.json": "./package.json",
-    ".": {
-      "import": {
-        "types": "./dist/main.d.ts",
-        "default": "./dist/main.js"
-      },
-      "require": {
-        "types": "./dist/main.d.cts",
-        "default": "./dist/main.cjs"
-      }
-    }
-  },
+  "packageManager": "pnpm@11.3.0",
   "scripts": {
+    "build": "pnpm -r build",
+    "build:lib": "pnpm --filter @eatsjobs/media-mock build",
+    "dev": "pnpm --filter @eatsjobs/media-mock dev",
+    "dev:extension": "pnpm build:lib && pnpm --filter @eatsjobs/media-mock-browser-extension dev",
+    "test": "pnpm --filter @eatsjobs/media-mock test",
+    "test-coverage": "pnpm --filter @eatsjobs/media-mock test-coverage",
+    "check-types": "pnpm --filter @eatsjobs/media-mock check-types",
     "lint": "biome check",
     "lint:fix": "biome check --fix",
-    "dev": "vite",
-    "build": "tsc && tsdown",
-    "test": "vitest --run",
-    "test-coverage": "vitest --run --coverage",
     "changeset": "changeset",
     "version-packages": "changeset version",
-    "release": "pnpm run build && node scripts/publish.mjs",
-    "check-types": "attw --pack . --profile node16"
+    "release": "pnpm build:lib && node scripts/publish.mjs"
   },
   "devDependencies": {
-    "@arethetypeswrong/cli": "~0.18.5",
-    "@arethetypeswrong/core": "~0.18.5",
     "@biomejs/biome": "2.4.16",
-    "@changesets/cli": "^2.29.7",
-    "@types/node": "^25.9.1",
-    "@types/three": "^0.185.1",
-    "@vitest/browser": "^4.1.7",
-    "@vitest/browser-playwright": "^4.1.7",
-    "@vitest/coverage-istanbul": "^4.1.7",
-    "@vitest/ui": "^4.1.7",
-    "happy-dom": "^20.13.1",
-    "jsdom": "^30.0.1",
-    "playwright": "^1.60.0",
-    "publint": "^0.3.22",
-    "three": "^0.185.1",
-    "tsdown": "^0.22.14",
-    "typescript": "~6.0.3",
-    "vite": "^8.0.14",
-    "vitest": "^4.1.7"
+    "@changesets/cli": "^2.29.7"
   },
   "engines": {
     "pnpm": ">=9.0.0",

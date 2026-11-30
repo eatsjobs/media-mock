@@ -15,11 +15,23 @@
  * registry data led to a duplicate publish attempt" — but it assumes an npm
  * error shape that no longer holds. Checking first keeps us out of it, and is
  * the right behaviour regardless: publishing is not something to retry blindly.
+ *
+ * When the version is already on npm we still run `changeset tag`. A release
+ * that published but failed before its tags were pushed would otherwise never
+ * finish on a re-run: changesets/action reads the `New tag:` lines this prints
+ * to create the GitHub Releases and report `published`, and the private browser
+ * extension's release (and its zips) hangs off its tag. Tags that already exist
+ * are skipped, so a re-run after a complete release prints none and does
+ * nothing.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const { name, version } = JSON.parse(readFileSync("package.json", "utf8"));
+// Run from the workspace root, where changesets lives; the published package
+// is the library.
+const { name, version } = JSON.parse(
+  readFileSync("packages/media-mock/package.json", "utf8"),
+);
 
 /** Whether the registry already serves this exact version. */
 async function alreadyPublished() {
@@ -39,8 +51,10 @@ async function alreadyPublished() {
 }
 
 if (await alreadyPublished()) {
-  console.log(`${name}@${version} is already on npm; nothing to publish.`);
-  process.exit(0);
+  console.log(
+    `${name}@${version} is already on npm; nothing to publish. Creating any missing tags.`,
+  );
+  execFileSync("pnpm", ["exec", "changeset", "tag"], { stdio: "inherit" });
+} else {
+  execFileSync("pnpm", ["exec", "changeset", "publish"], { stdio: "inherit" });
 }
-
-execFileSync("pnpm", ["exec", "changeset", "publish"], { stdio: "inherit" });

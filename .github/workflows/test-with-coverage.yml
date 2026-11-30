@@ -30,8 +30,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Playwright is a dependency of the library package, not of the root.
       - name: Install playwright
-        run: pnpm exec playwright install --with-deps
+        run: pnpm --filter @eatsjobs/media-mock exec playwright install --with-deps
 
       - name: Run Tests with Coverage
         run: pnpm test-coverage
@@ -48,3 +49,38 @@ jobs:
         uses: codecov/test-results-action@v1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  # The browser extension bundles the library from this same commit. Its name
+  # is the required-check context in the "Protect main" ruleset.
+  extension:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the library
+        run: pnpm build:lib
+
+      - name: Type-check the extension
+        run: pnpm --filter @eatsjobs/media-mock-browser-extension type-check
+
+      - name: Build Chrome and Firefox
+        run: |
+          pnpm --filter @eatsjobs/media-mock-browser-extension build
+          pnpm --filter @eatsjobs/media-mock-browser-extension build:firefox
+
+      - name: Check build outputs
+        working-directory: packages/media-mock-extension
+        run: ls -d .output/chrome-mv3 .output/firefox-mv2
