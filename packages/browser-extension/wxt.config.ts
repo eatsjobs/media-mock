@@ -13,6 +13,12 @@ import { join, resolve } from 'path';
 
 // Copy UMD bundle at config load time, before WXT processes publicDir
 const umdSrc = resolve('node_modules/@eatsjobs/media-mock/dist/main.umd.js');
+// The library comes from the workspace, so its bundle exists only once built.
+if (!existsSync(umdSrc)) {
+  throw new Error(
+    '@eatsjobs/media-mock is not built. Run `pnpm build:lib` from the repo root first.',
+  );
+}
 const publicDir = resolve('public');
 if (!existsSync(publicDir)) mkdirSync(publicDir, { recursive: true });
 copyFileSync(umdSrc, resolve(publicDir, 'media-mock.umd.min.js'));

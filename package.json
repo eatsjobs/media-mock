@@ -7,6 +7,7 @@
     "build": "pnpm -r build",
     "build:lib": "pnpm --filter @eatsjobs/media-mock build",
     "dev": "pnpm --filter @eatsjobs/media-mock dev",
+    "dev:extension": "pnpm build:lib && pnpm --filter @eatsjobs/media-mock-browser-extension dev",
     "test": "pnpm --filter @eatsjobs/media-mock test",
     "test-coverage": "pnpm --filter @eatsjobs/media-mock test-coverage",
     "check-types": "pnpm --filter @eatsjobs/media-mock check-types",
