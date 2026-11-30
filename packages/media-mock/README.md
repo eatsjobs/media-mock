@@ -2,7 +2,7 @@
 
 Media-Mock is a JavaScript library that simulates media devices (like webcams) in web applications, allowing developers to test and debug media constraints, device configurations, and stream functionality without needing physical devices. This is particularly useful in scenarios where hardware or user permissions aren't available or desired, such as in automated testing environments.
 
-Can also be used as browser extension please have a look at this repo [https://github.com/eatsjobs/media-mock-extension](https://github.com/eatsjobs/media-mock-extension)
+It also comes as a browser extension for Chrome, Firefox and Safari, released alongside the library with the same version: download it from the [latest release](https://github.com/eatsjobs/media-mock/releases/latest), or see [`packages/browser-extension`](https://github.com/eatsjobs/media-mock/tree/main/packages/browser-extension).
 
 ---
 

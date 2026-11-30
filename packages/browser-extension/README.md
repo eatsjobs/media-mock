@@ -14,32 +14,50 @@ A **cross-browser extension** (Chrome, Firefox, Safari) built with [WXT](https:/
 - **📊 Real-time Status**: Shows whether media mocking is active on the current page
 - **🎨 Modern React UI**: Clean, responsive interface built with React
 
-## 🚀 Quick Start
+## 📦 Install from GitHub Releases
+
+Every release of `@eatsjobs/media-mock` ships this extension too, with the same version number and built from the same commit. Download the zip for your browser from the **[latest release](https://github.com/eatsjobs/media-mock/releases/latest)**:
+
+- `@eatsjobs-media-mock-browser-extension-chrome-v<version>.zip`: Chrome / Edge (Manifest V3)
+- `@eatsjobs-media-mock-browser-extension-firefox-v<version>.zip`: Firefox (Manifest V2)
+- `@eatsjobs-media-mock-browser-extension-safari-v<version>.zip` and `-safari-ios-v<version>.zip`: Safari (best-effort; may be missing if the macOS build failed)
+
+Then:
+
+1. Extract the zip.
+2. Load the extracted folder as an unpacked extension in your browser's developer mode (steps below).
+
+## 🚀 Build from source
+
+This extension lives in the [media-mock](https://github.com/eatsjobs/media-mock) monorepo as `packages/browser-extension` and bundles the library from the same checkout.
 
 ### Prerequisites
 
-- Node.js 16+
+- Node.js 22+ and pnpm (`corepack enable`)
 
 ### Installation
 
-1. **Install dependencies**:
+1. **Install dependencies and build the library** (from the repo root):
 
    ```bash
-   npm install
+   pnpm install
+   pnpm build:lib
    ```
 
-2. **Build for your target browser**:
+2. **Build for your target browser** (from the repo root):
 
    ```bash
    # Chrome
-   npm run build
-   
-   # Firefox  
-   npm run build:firefox
-   
+   pnpm --filter @eatsjobs/media-mock-browser-extension build
+
+   # Firefox
+   pnpm --filter @eatsjobs/media-mock-browser-extension build:firefox
+
    # Safari
-   npm run build:safari
+   pnpm --filter @eatsjobs/media-mock-browser-extension build:safari
    ```
+
+   Output goes to `packages/browser-extension/.output/`.
 
 3. **Load the extension**:
 
@@ -172,20 +190,24 @@ public/
 
 ## 🔧 Development
 
+Run from the repo root. The library must be built first (`pnpm build:lib`); `pnpm dev:extension` does that for you.
+
 ```bash
 # Development with hot reload
-npm run dev              # Chrome
-npm run dev:firefox      # Firefox  
-npm run dev:safari       # Safari
+pnpm dev:extension                                                  # Chrome (builds the library first)
+pnpm --filter @eatsjobs/media-mock-browser-extension dev:firefox    # Firefox
+pnpm --filter @eatsjobs/media-mock-browser-extension dev:safari     # Safari
 
 # Type checking
-npm run type-check
+pnpm --filter @eatsjobs/media-mock-browser-extension type-check
 
 # Production builds
-npm run build           # Chrome (+ auto-zip)
-npm run build:firefox   # Firefox
-npm run build:safari    # Safari
+pnpm --filter @eatsjobs/media-mock-browser-extension build          # Chrome (+ auto-zip)
+pnpm --filter @eatsjobs/media-mock-browser-extension build:firefox  # Firefox
+pnpm --filter @eatsjobs/media-mock-browser-extension build:safari   # Safari
 ```
+
+Releases are automatic: see "Releases" in the repo root's `CLAUDE.md`. There is no separate extension release process.
 
 ## 🌐 Browser Compatibility
 

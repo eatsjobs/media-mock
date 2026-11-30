@@ -1,29 +1,36 @@
-# CLAUDE.md
+# CLAUDE.md — `@eatsjobs/media-mock-browser-extension`
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code (claude.ai/code) when working on the browser extension in `packages/browser-extension`. Paths below are relative to this directory. The monorepo and the release process are described in the root `CLAUDE.md`.
 
 ## Commands
 
+Run from the repo root. The extension bundles the library from this checkout, so build the library first (`pnpm build:lib`). Without it, any command that loads `wxt.config.ts` stops with "@eatsjobs/media-mock is not built".
+
 ```bash
 # Development (hot reload)
-npm run dev             # Chrome
-npm run dev:firefox     # Firefox
-npm run dev:safari      # Safari
+pnpm dev:extension                                                  # Chrome (builds the library first)
+pnpm --filter @eatsjobs/media-mock-browser-extension dev:firefox    # Firefox
+pnpm --filter @eatsjobs/media-mock-browser-extension dev:safari     # Safari
 
-# Build
-npm run build           # Chrome (also zips output)
-npm run build:firefox
-npm run build:safari
+# Build (output in .output/)
+pnpm --filter @eatsjobs/media-mock-browser-extension build          # Chrome (also zips output)
+pnpm --filter @eatsjobs/media-mock-browser-extension build:firefox
+pnpm --filter @eatsjobs/media-mock-browser-extension build:safari
+pnpm --filter @eatsjobs/media-mock-browser-extension build:safari-ios
 
-# Type checking (no separate lint command)
-npm run type-check
+# Type checking (no separate lint command; biome excludes this package)
+pnpm --filter @eatsjobs/media-mock-browser-extension type-check
 ```
 
-No test runner is configured. Use `npm run type-check` to catch errors statically.
+No test runner is configured. Use `type-check` to catch errors statically.
+
+A Safari build rewrites the tracked files in `ios-media-mock-extension/ios-media-mock-extension Extension/Resources/`. Don't commit that churn unless you mean to update the Xcode project.
 
 ## Architecture
 
 This is a browser extension built with [WXT](https://wxt.dev/) that injects the `@eatsjobs/media-mock` library into web pages to simulate camera/microphone devices.
+
+`@eatsjobs/media-mock` is a `workspace:*` dependency. `wxt.config.ts` copies its `dist/main.umd.js` to `public/media-mock.umd.min.js` (git-ignored) when the config loads.
 
 ### Entry Points
 
@@ -31,6 +38,8 @@ This is a browser extension built with [WXT](https://wxt.dev/) that injects the 
 - **`entrypoints/background.ts`** — Minimal relay: forwards popup messages to the active tab's content script.
 - **`entrypoints/content.ts`** — Runs in the **isolated world**. Bridges popup ↔ main world via `CustomEvent` (`mediamock:command` / `mediamock:response`).
 - **`entrypoints/inject-mediamock.ts`** — Runs in the **main world** (page context). Directly accesses the `MediaMock` library and implements `startMock`, `stopMock`, `testCamera`.
+
+WXT imports entrypoint modules at build time, where extension APIs don't exist. Call `chrome.*` inside functions or components, never at module top level.
 
 ### Communication Flow
 
@@ -44,9 +53,4 @@ The split between isolated world (content.ts) and main world (inject-mediamock.t
 
 ### Versioning
 
-Uses [Changesets](https://github.com/changesets/changesets) for releases:
-```bash
-npm run changeset           # Create a changeset
-npm run changeset:version   # Bump versions
-npm run changeset:publish   # Publish
-```
+The extension shares the library's version: a changesets `fixed` group at the repo root versions both together. Add changesets with `pnpm changeset` from the root. The popup reads its own version from the manifest, which WXT fills from `package.json`, so there is nothing to bump by hand.

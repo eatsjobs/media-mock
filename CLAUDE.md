@@ -2,126 +2,51 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Project Overview
+## Layout
 
-This is `@eatsjobs/media-mock`, a JavaScript library that simulates media devices (webcams, microphones) in web applications for testing purposes. It's particularly useful for automated testing with tools like Playwright and Vitest where actual hardware devices aren't available.
+A pnpm workspace with two packages. The root `package.json` is private and never published.
 
-## Core Architecture
+- **`packages/media-mock`**: `@eatsjobs/media-mock`, the library published to npm and JSR. Guidance: `packages/media-mock/CLAUDE.md`.
+- **`packages/browser-extension`**: `@eatsjobs/media-mock-browser-extension`, a WXT extension for Chrome, Firefox, Safari and Safari iOS that injects the library's UMD build into pages. It is private: it ships as zips on GitHub Releases, never to npm. Guidance: `packages/browser-extension/CLAUDE.md`.
 
-### Library Structure
+The extension depends on the library as `workspace:*` and copies `dist/main.umd.js` from it at build time, so it always bundles the library from the same commit. Build the library first; the extension's build stops with a message if you haven't.
 
-- **Main entry**: `lib/main.ts` - Contains the `MediaMockClass` and main API
-- **Device configs**: `lib/devices.ts` - Predefined device configurations (iPhone 12, Samsung Galaxy M53, Mac Desktop)
-- **Media device info**: `lib/createMediaDeviceInfo.ts` - Creates mock `MediaDeviceInfo` objects
-- **Image loading**: `lib/loadImage.ts` - Handles loading image assets for video simulation
+At the root: `.changeset/`, `.github/workflows/`, `scripts/publish.mjs`, `biome.json` (lints the library and root files; the extension isn't linted), `codecov.yml`, `docs/`.
 
-### Key Concepts
+## Commands
 
-1. **Frame sources**: A `FrameSource` either paints into a canvas MediaMock owns (`lib/sources/ImageSource.ts`, `VideoSource.ts`) or exposes a canvas it renders itself, which is captured directly (`CanvasSource.ts`). The second kind is how a consumer's WebGL/Three.js scene becomes the feed; such a canvas is never resized, restyled, moved or removed.
-2. **Device orientation handling**: Automatically adjusts resolution based on device orientation (portrait/landscape)
-3. **Browser API mocking**: Replaces `navigator.mediaDevices` methods with mock implementations
-4. **Video track customization**: Supports custom handlers for video tracks via `setMockedVideoTracksHandler`
-5. **Permission prompt**: `lib/permissions.ts` (DOM-free state machine: states, prompt queue, answers) and `lib/patchPermissions.ts` (`navigator.permissions.query` for camera/microphone) back `setPermissionState`, `waitForPermissionPrompt` and `answerPermissionPrompt`. Device selection runs before the permission request, as in the spec.
-
-### API Design Pattern
-
-The library uses a fluent/chaining API. `settings` is a read-only snapshot; configuration is written through `configure()` (or the single-option setters, which delegate to it):
-
-```typescript
-MediaMock
-  .enableDebugMode()
-  .configure({ timerMode: TimerMode.SetInterval })
-  .mock(devices["iPhone 12"]);
-
-await MediaMock.setSource("./assets/image.png");   // URL, canvas, or FrameSource
-```
-
-`createMediaMock()` returns an independent instance for tests that need isolation from the shared singleton.
-
-Breaking changes since 1.x are documented in `MIGRATION.md`, which must be updated alongside any further public API change.
-
-## Development Commands
-
-This project uses **pnpm** as its package manager (pinned via the `packageManager` field; enable with `corepack enable`).
+This project uses **pnpm** (pinned via `packageManager`; enable with `corepack enable`). Run everything from the root:
 
 ```bash
-# Install dependencies
-pnpm install
-
-# Development server with live reload — serves the demo in index.html + src/main.ts
-pnpm dev
-
-# Build the library (TypeScript compilation + Vite bundling)
-pnpm build
-
-# Run tests (Vitest with Playwright browser testing)
-pnpm test
-
-# Run tests with coverage
+pnpm install          # one lockfile for both packages
+pnpm build            # both packages, library first
+pnpm build:lib        # library only
+pnpm dev              # library demo (index.html + src/main.ts)
+pnpm dev:extension    # builds the library, then runs the extension in WXT dev mode
+pnpm test             # library tests (all Vitest projects)
 pnpm test-coverage
+pnpm lint             # biome
+pnpm check-types      # attw on the built library
 
-# Type checking for package compatibility
-pnpm check-types
+pnpm --filter @eatsjobs/media-mock-browser-extension <script>   # build:firefox, build:safari, type-check, ...
 ```
 
-## Demo App
+## Releases
 
-`pnpm dev` serves `index.html` with `src/main.ts`, which exercises the library end to end and doubles as manual verification:
+Both packages share **one version** (a changesets `fixed` group). A changeset naming either package bumps both, and every release versions, tags and releases both. An extension-only change therefore also publishes a library release with no library changes.
 
-- **Video file** — a video drawn onto a canvas MediaMock owns
-- **Three.js scene** — a rotating cube whose `WebGLRenderer` canvas is captured directly, demonstrating `setSource(canvas)`
-- **Simulate denied** — `simulateGetUserMediaError("NotAllowedError")`, showing the rejection and redacted `enumerateDevices`
-- **Simulate prompt** — `setPermissionState("camera", "prompt")`; `getUserMedia` waits until the Allow / Deny / Dismiss buttons call `answerPermissionPrompt()`, and the status line shows the outcome and the `navigator.permissions.query` state
+```bash
+pnpm changeset        # describe the change; commit the file with it
+```
 
-`three` is a devDependency used only here; it never reaches the published bundle.
+On every push to `main`, `.github/workflows/release.yml` runs changesets. With changesets pending, it opens or updates the "chore: version bump" PR. When that PR is merged, the workflow:
 
-## Testing Architecture
+1. Publishes `@eatsjobs/media-mock` to npm (OIDC trusted publishing, bound to the `release.yml` filename, so keep that name) and then to JSR.
+2. Tags both packages as `<name>@<version>` (for example `@eatsjobs/media-mock@2.7.0` and `@eatsjobs/media-mock-browser-extension@2.7.0`) and creates a GitHub Release for each.
+3. Checks out the extension's tag and builds it, then attaches the Chrome, Firefox, Safari and Safari‑iOS zips to the extension's release and marks that release Latest. Safari runs on macOS and is best-effort. Chrome and Firefox failures fail the run.
 
-- **Framework**: Vitest, split into four projects in `vitest.config.ts` (test-only config; the library build lives in `tsdown.config.ts`)
-- **`unit` project**: node environment, `tests/unit/**`. For pure modules with no DOM dependency (`lib/constraints.ts`, `lib/resolution.ts`). Runs in ~100ms.
-- **`emulator-happy-dom` / `emulator-jsdom` projects**: `tests/emulator/**`, run under both DOM emulators. For the device-emulation half — enumeration, capabilities, constraint refusal, error simulation — which needs no canvas and no codecs. These environments cannot paint frames, so tests here mock with `{ frames: false, audio: false }`. Run both: they fail in different places.
-- **`browser` project**: Playwright, `tests/*.test.ts`. Chromium in CI; Chromium + WebKit locally. For anything touching `navigator.mediaDevices`, canvas or the DOM.
-- **Coverage**: Uses Istanbul coverage provider with multiple reporters (text, lcov, json)
+If a release half-fails, re-run the failed jobs. `scripts/publish.mjs` never republishes a version npm already has, but it still creates any missing tags, so the extension release can finish.
 
-Run one project with `pnpm vitest --run --project unit` (or `--project browser`, `--project emulator-jsdom`, ...).
+Releases before the monorepo are tagged `v<version>`. The extension's earlier releases came from `eatsjobs/media-mock-extension` and keep their history here, with tags renamed to `@eatsjobs/media-mock-browser-extension@<version>`.
 
-Put logic in a pure module with node tests when it doesn't need a browser — orientation, sizes and constraints should be passed in as arguments rather than read from `window` inside the algorithm.
-
-## Build Configuration
-
-- **Bundler**: [tsdown](https://tsdown.dev) (Rolldown-based), configured in `tsdown.config.ts`
-- **Output formats**: ES modules, CommonJS, UMD — `dist/main.js`, `dist/main.cjs`, `dist/main.umd.js`
-- **TypeScript**: tsdown emits self-contained `main.d.ts` and `main.d.cts`, so CJS and ESM consumers each resolve declarations matching their module format
-- **Validation**: every build runs `attw` and `publint` over the package (`attw` also available standalone via `pnpm check-types`, which requires `dist` to exist)
-- **Library name**: "MediaMock" (`globalName`) for the UMD build
-- **Entry point**: `lib/main.ts`
-
-Vite is no longer used for bundling. It still powers `pnpm dev` (on its defaults — there is no `vite.config.ts`) and Vitest, which is configured in `vitest.config.ts`.
-
-## Key Implementation Details
-
-### Video Stream Generation
-
-The library creates video streams by:
-
-1. Drawing images/videos onto a Canvas at specified FPS (default 30fps)
-2. Using `canvas.captureStream()` to create a `MediaStream`
-3. Handling both static images and video files as sources
-
-With `frameOutput: FrameOutput.VideoFrameNV12` (`lib/frameOutput.ts`), step 2 is replaced: the painted canvas is read back, converted to NV12 (`lib/nv12.ts`) and written to a `MediaStreamTrackGenerator`. Chrome/Edge only — Safari's `VideoTrackGenerator` freezes `<video>` readback on the first frame (checked in Safari 27.2), so everything else falls back to `captureStream()`.
-
-### Device Orientation Handling
-
-The `getResolution()` method in `lib/main.ts:463` handles device orientation by:
-
-- Detecting portrait mode (`window.innerHeight > window.innerWidth`)
-- Automatically swapping width/height for portrait orientations
-- Matching requested constraints to available device resolutions
-
-### Memory Management
-
-The library properly cleans up resources:
-
-- Clears intervals for canvas drawing
-- Stops video tracks
-- Removes DOM elements when unmocking
+Breaking changes to the library's public API go in `packages/media-mock/MIGRATION.md`.
