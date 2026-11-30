@@ -94,6 +94,7 @@ jobs:
       pull-requests: write
       id-token: write
     outputs:
+      published: ${{ steps.changesets.outputs.published }}
       # Empty unless this run released the extension.
       extension_version: ${{ steps.ext.outputs.version }}
     steps:
@@ -141,14 +142,40 @@ jobs:
           PUBLISHED: ${{ steps.changesets.outputs.publishedPackages }}
         run: echo "version=$(jq -r '.[] | select(.name == "@eatsjobs/media-mock-browser-extension") | .version' <<<"$PUBLISHED")" >> "$GITHUB_OUTPUT"
 
-      # Only when the step above actually published. When there are changesets
-      # waiting it opens the release PR instead — but it still runs
-      # `changeset version` in the working tree to build that PR, leaving
-      # package.json holding a version that was never released. Publishing that
-      # to JSR is how JSR came to sit two versions ahead of npm.
+  # Its own job, so a JSR failure neither skips the extension jobs nor makes
+  # "Re-run failed jobs" go back through changesets (which, finding the tags
+  # already pushed, would report nothing published and skip everything).
+  #
+  # Only when changesets actually published. When there are changesets
+  # waiting it opens the release PR instead — but it still runs
+  # `changeset version` in the working tree to build that PR, leaving
+  # package.json holding a version that was never released. Publishing that
+  # to JSR is how JSR came to sit two versions ahead of npm. This job checks
+  # out the pushed commit, so it never sees that working tree.
+  jsr:
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Publish on JSR
-        id: jsr-publish
-        if: steps.changesets.outputs.published == 'true'
         working-directory: packages/media-mock
         run: |
           # Safe to read now: a publish leaves package.json at the released version.
@@ -165,8 +192,11 @@ jobs:
           jq --arg version "$VERSION" '.version = $version' jsr.json > tmp.json && mv tmp.json jsr.json
 
           # jsr publish refuses a dirty tree; this commit stays on the runner.
+          # No git identity is configured in this job, so give the commit one.
           git add jsr.json
-          git commit -m "chore: update jsr.json version to $VERSION" || echo "No changes to commit"
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "chore: update jsr.json version to $VERSION" || echo "No changes to commit"
           pnpm dlx jsr publish
 
   # Built from the extension's release tag, so the zips hold exactly the

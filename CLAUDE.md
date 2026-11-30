@@ -45,7 +45,11 @@ On every push to `main`, `.github/workflows/release.yml` runs changesets. With c
 2. Tags both packages as `<name>@<version>` (for example `@eatsjobs/media-mock@2.7.0` and `@eatsjobs/media-mock-browser-extension@2.7.0`) and creates a GitHub Release for each.
 3. Checks out the extension's tag and builds it, then attaches the Chrome, Firefox, Safari and Safari‑iOS zips to the extension's release and marks that release Latest. Safari runs on macOS and is best-effort. Chrome and Firefox failures fail the run.
 
-If a release half-fails, re-run the failed jobs. `scripts/publish.mjs` never republishes a version npm already has, but it still creates any missing tags, so the extension release can finish.
+If a release half-fails, use "Re-run failed jobs" on that run:
+
+- **JSR or extension jobs failed:** they reuse the `release` job's saved outputs, so a re-run finishes them.
+- **The `release` job failed before its tags reached GitHub:** a re-run goes through `scripts/publish.mjs`. That script never republishes a version npm already has, but it still creates the missing tags, so the rest of the release follows.
+- **The changesets step failed after pushing tags** (for example, a GitHub Release couldn't be created): a re-run reports nothing published. Create the missing release with `gh release create <tag> --verify-tag`. For the extension, build the zips locally (see `packages/browser-extension/README.md`) and attach them with `gh release upload <tag>`.
 
 Releases before the monorepo are tagged `v<version>`. The extension's earlier releases came from `eatsjobs/media-mock-extension` and keep their history here, with tags renamed to `@eatsjobs/media-mock-browser-extension@<version>`.
 
