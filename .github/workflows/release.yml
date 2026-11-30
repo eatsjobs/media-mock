@@ -33,8 +33,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Playwright is a dependency of the library package, not of the root.
       - name: Install playwright
-        run: pnpm exec playwright install --with-deps
+        run: pnpm --filter @eatsjobs/media-mock exec playwright install --with-deps
 
       - name: Run tests with coverage
         run: pnpm test-coverage
@@ -52,15 +53,49 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
 
+  # Every release ships the extension too (one shared version), so a broken
+  # extension must stop the release before anything reaches npm.
+  extension-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the library
+        run: pnpm build:lib
+
+      - name: Type-check the extension
+        run: pnpm --filter @eatsjobs/media-mock-browser-extension type-check
+
+      - name: Build Chrome and Firefox
+        run: |
+          pnpm --filter @eatsjobs/media-mock-browser-extension build
+          pnpm --filter @eatsjobs/media-mock-browser-extension build:firefox
+
   # Job for releasing package on push to main with a git tag
   release:
-    needs: test
+    needs: [test, extension-check]
     runs-on: ubuntu-latest
     if: github.ref == 'refs/heads/main'
     permissions:
       contents: write
       pull-requests: write
       id-token: write
+    outputs:
+      # Empty unless this run released the extension.
+      extension_version: ${{ steps.ext.outputs.version }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
@@ -96,7 +131,16 @@ jobs:
           commit: "chore: version bump"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      
+
+      # changesets tags the private extension too (privatePackages.tag), so it
+      # shows up in publishedPackages next to the library.
+      - name: Find the released extension version
+        id: ext
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          PUBLISHED: ${{ steps.changesets.outputs.publishedPackages }}
+        run: echo "version=$(jq -r '.[] | select(.name == "@eatsjobs/media-mock-browser-extension") | .version' <<<"$PUBLISHED")" >> "$GITHUB_OUTPUT"
+
       # Only when the step above actually published. When there are changesets
       # waiting it opens the release PR instead — but it still runs
       # `changeset version` in the working tree to build that PR, leaving
@@ -105,6 +149,7 @@ jobs:
       - name: Publish on JSR
         id: jsr-publish
         if: steps.changesets.outputs.published == 'true'
+        working-directory: packages/media-mock
         run: |
           # Safe to read now: a publish leaves package.json at the released version.
           VERSION=$(jq -r '.version' package.json)
@@ -123,3 +168,133 @@ jobs:
           git add jsr.json
           git commit -m "chore: update jsr.json version to $VERSION" || echo "No changes to commit"
           pnpm dlx jsr publish
+
+  # Built from the extension's release tag, so the zips hold exactly the
+  # library build that was tagged with them.
+  extension-build:
+    needs: release
+    if: needs.release.outputs.extension_version != ''
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.release.outputs.extension_version }}
+    steps:
+      - name: Checkout the extension's release tag
+        uses: actions/checkout@v5
+        with:
+          ref: refs/tags/@eatsjobs/media-mock-browser-extension@${{ needs.release.outputs.extension_version }}
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the library
+        run: pnpm build:lib
+
+      - name: Build Chrome and Firefox
+        run: |
+          pnpm --filter @eatsjobs/media-mock-browser-extension build
+          pnpm --filter @eatsjobs/media-mock-browser-extension build:firefox
+
+      - name: Zip Chrome and Firefox
+        working-directory: packages/browser-extension/.output
+        run: |
+          (cd chrome-mv3 && zip -qr "$GITHUB_WORKSPACE/@eatsjobs-media-mock-browser-extension-chrome-v$VERSION.zip" .)
+          (cd firefox-mv2 && zip -qr "$GITHUB_WORKSPACE/@eatsjobs-media-mock-browser-extension-firefox-v$VERSION.zip" .)
+
+      - name: Upload the zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-builds
+          if-no-files-found: error
+          path: |
+            @eatsjobs-media-mock-browser-extension-chrome-v${{ env.VERSION }}.zip
+            @eatsjobs-media-mock-browser-extension-firefox-v${{ env.VERSION }}.zip
+
+  # Best effort, as before the monorepo: a failed macOS runner must not hold
+  # back the Chrome and Firefox zips.
+  extension-build-safari:
+    needs: release
+    if: needs.release.outputs.extension_version != ''
+    runs-on: macos-latest
+    continue-on-error: true
+    env:
+      VERSION: ${{ needs.release.outputs.extension_version }}
+    steps:
+      - name: Checkout the extension's release tag
+        uses: actions/checkout@v5
+        with:
+          ref: refs/tags/@eatsjobs/media-mock-browser-extension@${{ needs.release.outputs.extension_version }}
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the library
+        run: pnpm build:lib
+
+      - name: Build Safari and Safari iOS
+        run: |
+          pnpm --filter @eatsjobs/media-mock-browser-extension build:safari
+          pnpm --filter @eatsjobs/media-mock-browser-extension build:safari-ios
+
+      - name: Zip Safari and Safari iOS
+        working-directory: packages/browser-extension/.output
+        run: |
+          (cd safari-mv2 && zip -qr "$GITHUB_WORKSPACE/@eatsjobs-media-mock-browser-extension-safari-v$VERSION.zip" .)
+          (cd safari-mv2-ios && zip -qr "$GITHUB_WORKSPACE/@eatsjobs-media-mock-browser-extension-safari-ios-v$VERSION.zip" .)
+
+      - name: Upload the zips
+        uses: actions/upload-artifact@v7
+        with:
+          name: safari-build
+          if-no-files-found: error
+          path: |
+            @eatsjobs-media-mock-browser-extension-safari-v${{ env.VERSION }}.zip
+            @eatsjobs-media-mock-browser-extension-safari-ios-v${{ env.VERSION }}.zip
+
+  # Attaches the zips to the GitHub Release changesets created for the
+  # extension. Runs when Safari failed too; --clobber makes re-runs safe.
+  extension-release-assets:
+    needs: [release, extension-build, extension-build-safari]
+    if: ${{ !cancelled() && needs.extension-build.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: "@eatsjobs/media-mock-browser-extension@${{ needs.release.outputs.extension_version }}"
+    steps:
+      - name: Download the Chrome and Firefox zips
+        uses: actions/download-artifact@v8
+        with:
+          name: linux-builds
+
+      - name: Download the Safari zips
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: safari-build
+
+      - name: Attach the zips to the extension's release
+        run: gh release upload "$TAG" ./*.zip --clobber --repo "$GITHUB_REPOSITORY"
+
+      # Both packages get a release per version; the extension's is the one
+      # with downloads (the library ships through npm and JSR).
+      - name: Mark the extension's release as latest
+        run: gh release edit "$TAG" --latest --repo "$GITHUB_REPOSITORY"
