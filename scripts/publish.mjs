@@ -19,7 +19,11 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const { name, version } = JSON.parse(readFileSync("package.json", "utf8"));
+// Run from the workspace root, where changesets lives; the published package
+// is the library.
+const { name, version } = JSON.parse(
+  readFileSync("packages/media-mock/package.json", "utf8"),
+);
 
 /** Whether the registry already serves this exact version. */
 async function alreadyPublished() {

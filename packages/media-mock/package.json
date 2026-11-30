@@ -11,7 +11,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/eatsjobs/media-mock.git"
+    "url": "git+https://github.com/eatsjobs/media-mock.git",
+    "directory": "packages/media-mock"
   },
   "keywords": [
     "media",
@@ -29,7 +30,6 @@
     "ui-testing"
   ],
   "license": "MIT",
-  "packageManager": "pnpm@11.3.0",
   "umd:main": "./dist/main.umd.js",
   "unpkg": "./dist/main.umd.js",
   "jsdelivr": "./dist/main.umd.js",
@@ -60,22 +60,15 @@
     }
   },
   "scripts": {
-    "lint": "biome check",
-    "lint:fix": "biome check --fix",
     "dev": "vite",
     "build": "tsc && tsdown",
     "test": "vitest --run",
     "test-coverage": "vitest --run --coverage",
-    "changeset": "changeset",
-    "version-packages": "changeset version",
-    "release": "pnpm run build && node scripts/publish.mjs",
     "check-types": "attw --pack . --profile node16"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "~0.18.5",
     "@arethetypeswrong/core": "~0.18.5",
-    "@biomejs/biome": "2.4.16",
-    "@changesets/cli": "^2.29.7",
     "@types/node": "^25.9.1",
     "@types/three": "^0.185.1",
     "@vitest/browser": "^4.1.7",
