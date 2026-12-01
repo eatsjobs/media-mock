@@ -18,8 +18,14 @@ const nativeReadyState = Object.getOwnPropertyDescriptor(
  *
  * Playwright's WebKit on macOS never starts playback for a canvas stream — the
  * element stays paused and decodes nothing — so a test that waits for real
- * frames there passes only vacuously. The driver reads the frame count and
- * nothing else, so supplying it directly tests the same logic in every engine.
+ * frames there passes only vacuously. The driver decides when to fire from the
+ * frame count alone, so supplying it directly tests the same logic in every
+ * engine.
+ *
+ * The rest of the metadata — size, media time — it reads from the element at
+ * the moment it fires. A faked frame can land before the element has loaded
+ * its metadata (a real one cannot), so compare against the element as it was
+ * at delivery, never as it is once the test resumes.
  */
 function withFrameCounter(video: HTMLVideoElement) {
   const counter = { frames: 0 };
@@ -93,14 +99,31 @@ describe("emulated requestVideoFrameCallback", () => {
     videos.push(video);
     const counter = withFrameCounter(video);
 
-    const pending = nextFrame(video);
+    // The element's size when the callback runs, which is when the driver
+    // read it. Read after `await` instead and the element may have loaded its
+    // metadata in between: 0 in the callback, 480 by the assertion.
+    const delivered = new Promise<{
+      metadata: VideoFrameCallbackMetadata;
+      width: number;
+      height: number;
+    } | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), 3000);
+      video.requestVideoFrameCallback((_now, metadata) => {
+        clearTimeout(timer);
+        resolve({
+          metadata,
+          width: video.videoWidth,
+          height: video.videoHeight,
+        });
+      });
+    });
     counter.frames = 1;
-    const metadata = await pending;
+    const frame = await delivered;
 
-    expect(metadata).not.toBeNull();
-    expect(metadata?.presentedFrames).toBe(1);
-    expect(metadata?.width).toBe(video.videoWidth);
-    expect(metadata?.height).toBe(video.videoHeight);
+    expect(frame).not.toBeNull();
+    expect(frame?.metadata.presentedFrames).toBe(1);
+    expect(frame?.metadata.width).toBe(frame?.width);
+    expect(frame?.metadata.height).toBe(frame?.height);
   });
 
   it("should keep delivering while frames keep arriving", async () => {
