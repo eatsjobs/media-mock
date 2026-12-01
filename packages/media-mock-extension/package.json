@@ -3,7 +3,7 @@
   "description": "Chrome/Firefox/Safari/Safari iOS extension for MediaMock library",
   "license": "MIT",
   "private": true,
-  "version": "1.2.3",
+  "version": "2.7.0",
   "type": "module",
   "scripts": {
     "build": "wxt build",
