@@ -25,7 +25,10 @@ import {
 const README_URL =
   "https://github.com/eatsjobs/media-mock/tree/main/packages/media-mock#webkit-on-linux-sometimes-stops-a-canvas-stream-after-the-first-frame";
 
-const LONGER_THAN_A_STALL_AND_ALL_STEPS_MS = 700;
+const WINDOW_MS = 200;
+const STEP_MS = 200;
+const LONGER_THAN_THE_WINDOW_MS = 500;
+const PAST_THE_NEXT_RESTART_STEP_MS = 700;
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -51,7 +54,10 @@ describe("restarting a stalled video", () => {
     streams = [];
     videos = [];
     warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    driver = new VideoFrameCallbackDriver({ windowMs: 200, stepMs: 200 });
+    driver = new VideoFrameCallbackDriver({
+      windowMs: WINDOW_MS,
+      stepMs: STEP_MS,
+    });
     driver.install(
       (stream) => owned.has(stream),
       () => true,
@@ -128,21 +134,18 @@ describe("restarting a stalled video", () => {
 
   it("should escalate to srcObject and then load() while frames stay flat", async () => {
     const { stream, video, play } = playingVideo();
-    const srcObjectWrites = recordSrcObject(video);
-    const load = vi.fn();
-    video.load = load;
+    const steps: string[] = [];
+    const srcObjectWrites = recordSrcObject(video, () =>
+      steps.push("srcObject"),
+    );
+    play.mockImplementation(() => {
+      steps.push("play");
+      return Promise.resolve();
+    });
+    video.load = vi.fn(() => {
+      steps.push("load");
+    });
     video.requestVideoFrameCallback(() => undefined);
-
-    await vi.waitFor(() => expect(srcObjectWrites).toEqual([stream]), {
-      timeout: 3000,
-    });
-    expect(play).toHaveBeenCalledOnce();
-    expect(load).not.toHaveBeenCalled();
-
-    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce(), {
-      timeout: 3000,
-    });
-    expect(play).toHaveBeenCalledTimes(2);
 
     await vi.waitFor(() => expectWarningWith("could not restart"), {
       timeout: 3000,
@@ -152,6 +155,8 @@ describe("restarting a stalled video", () => {
     expect(warn).toHaveBeenLastCalledWith(
       expect.stringContaining("could not restart"),
     );
+    expect(srcObjectWrites).toEqual([stream]);
+    expect(steps).toEqual(["srcObject", "play", "load", "play"]);
   });
 
   it("should leave a paused video alone", async () => {
@@ -160,7 +165,7 @@ describe("restarting a stalled video", () => {
     const enabledWrites = recordEnabled(track);
     video.requestVideoFrameCallback(() => undefined);
 
-    await wait(LONGER_THAN_A_STALL_AND_ALL_STEPS_MS);
+    await wait(PAST_THE_NEXT_RESTART_STEP_MS);
 
     expect(enabledWrites).toEqual([]);
     expect(warn).not.toHaveBeenCalled();
@@ -172,25 +177,73 @@ describe("restarting a stalled video", () => {
     const enabledWrites = recordEnabled(track);
     video.requestVideoFrameCallback(() => undefined);
 
-    await wait(LONGER_THAN_A_STALL_AND_ALL_STEPS_MS);
+    await wait(PAST_THE_NEXT_RESTART_STEP_MS);
 
     expect(enabledWrites).toEqual([]);
   });
 
   it("should not unpause a video the consumer paused mid-recovery", async () => {
     const { track, video, state, play } = playingVideo();
-    const enabledWrites = recordEnabled(track);
+    const enabledWrites = recordEnabled(track, (enabled) => {
+      if (enabled) {
+        state.paused = true;
+      }
+    });
     const srcObjectWrites = recordSrcObject(video);
     video.requestVideoFrameCallback(() => undefined);
 
     await vi.waitFor(() => expect(enabledWrites).toEqual([false, true]), {
       timeout: 3000,
     });
-    state.paused = true;
-    await wait(LONGER_THAN_A_STALL_AND_ALL_STEPS_MS);
+    await wait(PAST_THE_NEXT_RESTART_STEP_MS);
 
     expect(srcObjectWrites).toEqual([]);
     expect(play).not.toHaveBeenCalled();
+  });
+
+  it("should start a fresh window for a video that was not waiting on a frame", async () => {
+    const { track, video, counter } = playingVideo();
+    let firstToggleAt: number | undefined;
+    const enabledWrites = recordEnabled(track, () => {
+      firstToggleAt ??= performance.now();
+    });
+    const delivered = new Promise((resolve) => {
+      video.requestVideoFrameCallback(resolve);
+    });
+    counter.frames = 2;
+    await delivered;
+    await wait(LONGER_THAN_THE_WINDOW_MS);
+
+    const requestedAt = performance.now();
+    video.requestVideoFrameCallback(() => undefined);
+
+    await vi.waitFor(() => expect(enabledWrites).toEqual([false, true]), {
+      timeout: 3000,
+    });
+    expect(firstToggleAt).toBeGreaterThanOrEqual(requestedAt + WINDOW_MS);
+  });
+
+  it("should not resume a restart after a time without a pending callback", async () => {
+    const { track, video } = playingVideo();
+    const firstRequest = video.requestVideoFrameCallback(() => undefined);
+    const enabledWrites = recordEnabled(track, (enabled) => {
+      if (enabled) {
+        video.cancelVideoFrameCallback(firstRequest);
+      }
+    });
+    const srcObjectWrites = recordSrcObject(video);
+
+    await vi.waitFor(() => expect(enabledWrites).toEqual([false, true]), {
+      timeout: 3000,
+    });
+    await wait(LONGER_THAN_THE_WINDOW_MS);
+    video.requestVideoFrameCallback(() => undefined);
+
+    await vi.waitFor(
+      () => expect(enabledWrites).toEqual([false, true, false, true]),
+      { timeout: 3000 },
+    );
+    expect(srcObjectWrites).toEqual([]);
   });
 
   it("should re-enable the track if uninstalled mid-toggle", async () => {
@@ -238,7 +291,7 @@ describe("restarting a stalled video", () => {
       video.requestVideoFrameCallback(() => undefined);
       video.srcObject = null;
 
-      await wait(LONGER_THAN_A_STALL_AND_ALL_STEPS_MS);
+      await wait(PAST_THE_NEXT_RESTART_STEP_MS);
 
       expect(warn).not.toHaveBeenCalled();
       expect(errors).toEqual([]);

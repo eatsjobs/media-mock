@@ -73,11 +73,15 @@ export function recordEnabled(
   return recordWrites(track, MediaStreamTrack.prototype, "enabled", onWrite);
 }
 
-/** Records every value written to `video.srcObject`, still applying it. */
+/**
+ * Records every value written to `video.srcObject`, still applying it. Pass
+ * `onWrite` to act on a write as it happens.
+ */
 export function recordSrcObject(
   video: HTMLVideoElement,
+  onWrite?: (source: MediaProvider | null) => void,
 ): (MediaProvider | null)[] {
-  return recordWrites(video, HTMLMediaElement.prototype, "srcObject");
+  return recordWrites(video, HTMLMediaElement.prototype, "srcObject", onWrite);
 }
 
 /**

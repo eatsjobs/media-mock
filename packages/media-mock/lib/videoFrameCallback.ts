@@ -42,6 +42,12 @@ const POLL_INTERVAL_MS = 8;
  */
 const HANDLE_ORIGIN = 1_000_000;
 
+/**
+ * A longer gap between two looks at a video means it had no callback pending,
+ * so nobody watched its frames: the flat stretch says nothing about a stall.
+ */
+const UNWATCHED_GAP_MS = 100;
+
 /** How long the `track.enabled` restart holds the track disabled. */
 const TOGGLE_HOLD_MS = 50;
 
@@ -58,6 +64,7 @@ interface Pending {
 interface Watched {
   stream: MediaStream;
   watch: StallWatch;
+  lastObserved: number;
 }
 
 interface Toggle {
@@ -251,14 +258,24 @@ export class VideoFrameCallbackDriver {
     const now = performance.now();
     for (const video of waiting) {
       if (this.toggles.has(video)) {
+        const toggled = this.watches.get(video);
+        if (toggled) {
+          toggled.lastObserved = now;
+        }
         continue;
       }
       const stream = this.ownedStream(video);
       if (!stream) {
         continue;
       }
+      const watched = this.watchedFor(video, stream, now);
+      if (now - watched.lastObserved > UNWATCHED_GAP_MS) {
+        watched.watch.observe({ now, frames: 0, eligible: false });
+      }
+      watched.lastObserved = now;
+
       const [track] = stream.getVideoTracks();
-      const action = this.watchFor(video, stream).observe({
+      const action = watched.watch.observe({
         now,
         frames: presentedFrames(video),
         eligible: this.isMeantToPlay(video, stream, track),
@@ -269,14 +286,22 @@ export class VideoFrameCallbackDriver {
   }
 
   /** The watch for this video and stream, started afresh for a new stream. */
-  private watchFor(video: HTMLVideoElement, stream: MediaStream): StallWatch {
+  private watchedFor(
+    video: HTMLVideoElement,
+    stream: MediaStream,
+    now: number,
+  ): Watched {
     const watched = this.watches.get(video);
     if (watched?.stream === stream) {
-      return watched.watch;
+      return watched;
     }
-    const watch = new StallWatch(this.timing);
-    this.watches.set(video, { stream, watch });
-    return watch;
+    const fresh = {
+      stream,
+      watch: new StallWatch(this.timing),
+      lastObserved: now,
+    };
+    this.watches.set(video, fresh);
+    return fresh;
   }
 
   /** False while flat frames are expected rather than a stall. */
