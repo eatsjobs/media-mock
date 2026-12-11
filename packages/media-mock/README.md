@@ -1336,12 +1336,13 @@ Later steps log `the stalled <video> is still showing no new frames` with the st
 
 The recovery is deliberately cautious:
 
-- It only acts on a video that has a `requestVideoFrameCallback` waiting, is playing in a visible tab, and has a live, enabled, unmuted track. A suite that only polls `totalVideoFrames` or calls `drawImage`, and never asks for a frame callback, gets no warning and no restart: use the manual workaround below. A paused element, a hidden tab, a stopped or disabled track, and a video whose source was swapped to a canvas the mock is no longer painting are all left alone.
-- It only watches streams captured from the canvas the mock paints. A stream captured from a canvas you render yourself (`setSource(canvas)`) is not watched: the mock cannot tell a canvas you left static or paused on purpose from a stall. Use the manual workaround below if your canvas stream stalls.
-- A video is restarted at most 3 times per stream, counting every restart that began, whether it brought frames back, could not, or was cut short because the video was paused or its callback cancelled. If it stalls again after three restarts, it logs one last warning and is left alone until it gets a new `srcObject`.
+- It only acts on a video that has a `requestVideoFrameCallback` waiting, has shown or loaded its first frame, is playing in a visible tab, and has a live, enabled, unmuted track. A video still starting up is not a stall, however slow the machine. A suite that only polls `totalVideoFrames` or calls `drawImage`, and never asks for a frame callback, gets no warning and no restart: use the manual workaround below. A paused element, a hidden tab, a stopped or disabled track, and a video whose source was swapped to a canvas the mock is no longer painting are all left alone.
+- It only watches streams captured from the canvas the mock paints. A stream captured from a canvas you render yourself (`setSource(canvas)`) is not watched: the mock cannot tell a canvas you left static or paused on purpose from a stall. Use the manual workaround below if your canvas stream stalls. A custom `FrameSource` whose `drawInto` leaves the canvas as it was should return `false`, so a video it froze on purpose is left alone.
+- A video is restarted at most 3 times per stream, counting every restart that began, whether it brought frames back, could not, or was cut short because the video was paused or its callback cancelled. If it stalls again after three restarts, it logs one last warning and is left alone while it plays that stream.
+- It never overrides your `track.enabled`: if you set it while a toggle holds the track disabled, the toggle leaves your value in place.
 - It never fires a callback without a frame. A restart only starts the stream again; the pending `requestVideoFrameCallback` runs once a real frame arrives.
 
-Setting `srcObject` again (step 2) and `load()` (step 3) both re-run the browser's media load algorithm, so after either the element fires `abort`, `emptied`, `loadstart`, `loadedmetadata`, `loadeddata`, `canplay` and `playing` again. Toggling `track.enabled` fires no events on the element. Code that reacts to `loadedmetadata` should expect to see it again for a video that was restarted. This only happens where the video would otherwise have hung.
+Setting `srcObject` again (step 2) and `load()` (step 3) both re-run the browser's media load algorithm, so after either the element fires `abort`, `emptied`, `loadstart`, `loadedmetadata`, `loadeddata`, `canplay` and `playing` again. Toggling `track.enabled` fires no events on the element. Code that reacts to `loadedmetadata` should expect to see it again for a video that was restarted. A `play()` promise still pending at that moment rejects with an `AbortError`, as the load algorithm requires; a catch handler that reports a camera error will see it even though the mock then plays the video again. This only happens where the video would otherwise have hung.
 
 Without `emulateVideoFrameCallback` there is neither a warning nor a recovery, although the stall happens just the same. Where you control the test, watch the frame count yourself and toggle the track when it stops moving:
 
@@ -1354,6 +1355,7 @@ async function restartIfStalled(video: HTMLVideoElement) {
   if (!(video.srcObject instanceof MediaStream)) return;
 
   const [track] = video.srcObject.getVideoTracks();
+  if (track?.readyState !== "live") return;
   track.enabled = false;
   await new Promise((resolve) => setTimeout(resolve, 50));
   track.enabled = true;

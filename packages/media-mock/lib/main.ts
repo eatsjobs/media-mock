@@ -111,11 +111,13 @@ export interface MockOptions {
    * stream after its first frame. With this on, the mock warns and restarts a
    * video playing the active stream that has stopped, escalating in order: toggle
    * `track.enabled`, reassign `srcObject` and call `play()`, then `load()` and
-   * `play()`. The restart can make the element fire its load events again. A
-   * video on an earlier stream, or on a stream the mock no longer paints, is
-   * left alone, and so is a stream captured from a canvas you render yourself
-   * (`setSource(canvas)`): the mock cannot tell a canvas left static on purpose
-   * from a stall. Use the README's manual workaround for those if needed.
+   * `play()`. The restart can make the element fire its load events again, and
+   * rejects a `play()` promise still pending then with an `AbortError`. A video
+   * that has not shown its first frame, one on an earlier stream, or one on a
+   * stream the mock no longer paints is left alone, and so is a stream captured
+   * from a canvas you render yourself (`setSource(canvas)`): the mock cannot
+   * tell a canvas left static on purpose from a stall. Use the README's manual
+   * workaround for those if needed.
    *
    * @default false
    */
@@ -595,7 +597,8 @@ export class MediaMockClass {
 
   /**
    * Whether the mock is still painting frames into the given stream: it is the
-   * active one, captured from the canvas the mock owns, with the loop running.
+   * active one, captured from the canvas the mock owns, with the loop running
+   * and the source changing the canvas.
    * A canvas the consumer renders may be static or paused on purpose, which
    * looks the same as a stall from here, so its stream never counts.
    */
@@ -611,7 +614,7 @@ export class MediaMockClass {
       return false;
     }
 
-    return surface.owned && this.loop.running;
+    return surface.owned && this.loop.running && !surface.leftUnchanged;
   }
 
   /**

@@ -33,6 +33,15 @@ const PAST_THE_NEXT_RESTART_STEP_MS = 700;
 const DEFAULT_WINDOW_PLUS_MARGIN_MS = 2500;
 const DEFAULT_WINDOW_AND_STEPS_PLUS_MARGIN_MS = 5500;
 
+const BLOCKED_LONGER_THAN_A_FEW_POLLS_MS = 150;
+
+function blockMainThread(ms: number): void {
+  const until = performance.now() + ms;
+  while (performance.now() < until) {
+    // Busy-waits, as a long task or a starved runner would.
+  }
+}
+
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -160,6 +169,72 @@ describe("restarting a stalled video", () => {
     );
     expect(srcObjectWrites).toEqual([stream]);
     expect(steps).toEqual(["srcObject", "play", "load", "play"]);
+  });
+
+  it("should leave a video that has not shown its first frame alone", async () => {
+    const { track, video, counter } = playingVideo();
+    counter.frames = 0;
+    Object.defineProperty(video, "readyState", {
+      configurable: true,
+      get: () => HTMLMediaElement.HAVE_METADATA,
+    });
+    const enabledWrites = recordEnabled(track);
+    video.requestVideoFrameCallback(() => undefined);
+
+    await wait(PAST_THE_NEXT_RESTART_STEP_MS);
+
+    expect(enabledWrites).toEqual([]);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("should carry a restart on through a main thread blocked mid-step", async () => {
+    const { stream, track, video } = playingVideo();
+    const enabledWrites = recordEnabled(track, (enabled) => {
+      if (enabled) {
+        blockMainThread(BLOCKED_LONGER_THAN_A_FEW_POLLS_MS);
+      }
+    });
+    const srcObjectWrites = recordSrcObject(video);
+    video.requestVideoFrameCallback(() => undefined);
+
+    await vi.waitFor(() => expect(srcObjectWrites).toEqual([stream]), {
+      timeout: 3000,
+    });
+    expect(enabledWrites).toEqual([false, true]);
+  });
+
+  it("should leave the track disabled when the consumer disables it during the toggle", async () => {
+    const { track, video } = playingVideo();
+    const enabledWrites = recordEnabled(track, (enabled) => {
+      if (!enabled && enabledWrites.length === 1) {
+        setTimeout(() => {
+          track.enabled = false;
+        }, 10);
+      }
+    });
+    video.requestVideoFrameCallback(() => undefined);
+
+    await vi.waitFor(() => expect(enabledWrites).toEqual([false, false]), {
+      timeout: 3000,
+    });
+    await wait(PAST_THE_NEXT_RESTART_STEP_MS);
+
+    expect(enabledWrites).toEqual([false, false]);
+    expect(track.enabled).toBe(false);
+  });
+
+  it("should leave the track disabled when the consumer disables it just before uninstall", async () => {
+    const { track, video } = playingVideo();
+    const firstWrite = new Promise<void>((resolve) => {
+      recordEnabled(track, () => resolve());
+    });
+    video.requestVideoFrameCallback(() => undefined);
+
+    await firstWrite;
+    track.enabled = false;
+    driver.uninstall();
+
+    expect(track.enabled).toBe(false);
   });
 
   it("should leave a paused video alone", async () => {
@@ -387,6 +462,21 @@ describe("restarting only streams the mock is still painting", () => {
 
     expect(enabledWrites).toEqual([]);
     expect(srcObjectWrites).toEqual([]);
+    expect(warnings()).toEqual([]);
+  });
+
+  it("should leave a stream alone while its source leaves the canvas as it was", async () => {
+    await mock.setSource({
+      size: { width: 64, height: 64 },
+      drawInto: () => false,
+    });
+    const { track, video } = await playingMockedVideo();
+    const enabledWrites = recordEnabled(track);
+    video.requestVideoFrameCallback(() => undefined);
+
+    await wait(DEFAULT_WINDOW_PLUS_MARGIN_MS);
+
+    expect(enabledWrites).toEqual([]);
     expect(warnings()).toEqual([]);
   });
 

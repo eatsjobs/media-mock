@@ -42,12 +42,6 @@ const POLL_INTERVAL_MS = 8;
  */
 const HANDLE_ORIGIN = 1_000_000;
 
-/**
- * A longer gap between two looks at a video means it had no callback pending,
- * so nobody watched its frames: the flat stretch says nothing about a stall.
- */
-const UNWATCHED_GAP_MS = 100;
-
 /** How long the `track.enabled` restart holds the track disabled. */
 const TOGGLE_HOLD_MS = 50;
 
@@ -64,12 +58,18 @@ interface Pending {
 interface Watched {
   stream: MediaStream;
   watch: StallWatch;
-  lastObserved: number;
+  /**
+   * The poll that last saw the video waiting. Counted in polls, not time, so a
+   * blocked main thread does not look like a stretch with nobody waiting.
+   */
+  lastWaitingPoll: number;
 }
 
 interface Toggle {
   track: MediaStreamTrack;
   timer: ReturnType<typeof setTimeout>;
+  /** Set once the consumer writes `enabled` during the hold. */
+  consumerWrote: boolean;
 }
 
 /**
@@ -80,6 +80,8 @@ export class VideoFrameCallbackDriver {
   private restore: VoidFunction | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
   private nextHandle = HANDLE_ORIGIN;
+  private poll = 0;
+  private writingEnabled = false;
   private ownsStream: StreamPredicate = () => false;
   private isProducing: StreamPredicate = () => false;
 
@@ -138,7 +140,10 @@ export class VideoFrameCallbackDriver {
       }
     };
 
+    const restoreEnabled = this.noticeConsumerEnabledWrites();
+
     this.timer = setInterval(() => {
+      this.poll++;
       // Taken before delivery, so a watch also sees the frame that answers
       // its video's last callback: that frame may be what ends a stall.
       const waiting = new Set([...this.pending.values()].map((p) => p.video));
@@ -149,7 +154,45 @@ export class VideoFrameCallbackDriver {
     this.restore = () => {
       prototype.requestVideoFrameCallback = nativeRequest;
       prototype.cancelVideoFrameCallback = nativeCancel;
+      restoreEnabled();
     };
+  }
+
+  /**
+   * Notes the consumer's writes to `track.enabled` while a toggle holds the
+   * track disabled, so the toggle never overrides the consumer's choice.
+   * Returns what puts the native accessor back.
+   */
+  private noticeConsumerEnabledWrites(): VoidFunction {
+    const prototype = MediaStreamTrack.prototype;
+    const native = Object.getOwnPropertyDescriptor(prototype, "enabled");
+    if (!native?.get || !native.set || !native.configurable) {
+      return () => undefined;
+    }
+    const nativeSet = native.set;
+    const driver = this;
+    Object.defineProperty(prototype, "enabled", {
+      ...native,
+      set(this: MediaStreamTrack, enabled: boolean) {
+        const toggle = driver.writingEnabled
+          ? undefined
+          : driver.toggleOf(this);
+        if (toggle) {
+          toggle.consumerWrote = true;
+        }
+        nativeSet.call(this, enabled);
+      },
+    });
+    return () => Object.defineProperty(prototype, "enabled", native);
+  }
+
+  private toggleOf(track: MediaStreamTrack): Toggle | undefined {
+    for (const toggle of this.toggles.values()) {
+      if (toggle.track === track) {
+        return toggle;
+      }
+    }
+    return undefined;
   }
 
   /**
@@ -162,9 +205,9 @@ export class VideoFrameCallbackDriver {
       this.timer = undefined;
     }
     this.pending.clear();
-    for (const { track, timer } of this.toggles.values()) {
-      clearTimeout(timer);
-      track.enabled = true;
+    for (const toggle of this.toggles.values()) {
+      clearTimeout(toggle.timer);
+      this.endToggle(toggle);
     }
     this.toggles.clear();
     this.watches = new WeakMap();
@@ -260,7 +303,7 @@ export class VideoFrameCallbackDriver {
       if (this.toggles.has(video)) {
         const toggled = this.watches.get(video);
         if (toggled) {
-          toggled.lastObserved = now;
+          toggled.lastWaitingPoll = this.poll;
         }
         continue;
       }
@@ -268,11 +311,12 @@ export class VideoFrameCallbackDriver {
       if (!stream) {
         continue;
       }
-      const watched = this.watchedFor(video, stream, now);
-      if (now - watched.lastObserved > UNWATCHED_GAP_MS) {
+      const watched = this.watchedFor(video, stream);
+      const missedAPoll = watched.lastWaitingPoll < this.poll - 1;
+      if (missedAPoll) {
         watched.watch.observe({ now, frames: 0, eligible: false });
       }
-      watched.lastObserved = now;
+      watched.lastWaitingPoll = this.poll;
 
       const [track] = stream.getVideoTracks();
       const action = watched.watch.observe({
@@ -286,11 +330,7 @@ export class VideoFrameCallbackDriver {
   }
 
   /** The watch for this video and stream, started afresh for a new stream. */
-  private watchedFor(
-    video: HTMLVideoElement,
-    stream: MediaStream,
-    now: number,
-  ): Watched {
+  private watchedFor(video: HTMLVideoElement, stream: MediaStream): Watched {
     const watched = this.watches.get(video);
     if (watched?.stream === stream) {
       return watched;
@@ -298,7 +338,7 @@ export class VideoFrameCallbackDriver {
     const fresh = {
       stream,
       watch: new StallWatch(this.timing),
-      lastObserved: now,
+      lastWaitingPoll: this.poll,
     };
     this.watches.set(video, fresh);
     return fresh;
@@ -312,6 +352,7 @@ export class VideoFrameCallbackDriver {
   ): boolean {
     return (
       this.isProducing(stream) &&
+      hasShownAFrame(video) &&
       !video.paused &&
       track?.readyState === "live" &&
       track.enabled &&
@@ -349,13 +390,44 @@ export class VideoFrameCallbackDriver {
   }
 
   private toggleEnabled(video: HTMLVideoElement, track: MediaStreamTrack) {
-    track.enabled = false;
-    const timer = setTimeout(() => {
-      this.toggles.delete(video);
-      track.enabled = true;
-    }, TOGGLE_HOLD_MS);
-    this.toggles.set(video, { track, timer });
+    this.writeEnabled(track, false);
+    const toggle: Toggle = {
+      track,
+      consumerWrote: false,
+      timer: setTimeout(() => {
+        this.toggles.delete(video);
+        this.endToggle(toggle);
+      }, TOGGLE_HOLD_MS),
+    };
+    this.toggles.set(video, toggle);
   }
+
+  /** Re-enables the track, unless the consumer has set `enabled` since. */
+  private endToggle({ track, consumerWrote }: Toggle): void {
+    if (!consumerWrote) {
+      this.writeEnabled(track, true);
+    }
+  }
+
+  private writeEnabled(track: MediaStreamTrack, enabled: boolean): void {
+    this.writingEnabled = true;
+    try {
+      track.enabled = enabled;
+    } finally {
+      this.writingEnabled = false;
+    }
+  }
+}
+
+/**
+ * Whether the video got as far as a frame. Until then flat frames can be a
+ * slow start rather than a stall.
+ */
+function hasShownAFrame(video: HTMLVideoElement): boolean {
+  return (
+    presentedFrames(video) > 0 ||
+    video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+  );
 }
 
 /** Frames the video has decoded so far, or 0 where it cannot say. */
@@ -404,7 +476,7 @@ function warnFor(
     case "retire":
       return (
         `media-mock: the <video> stalled again after the mock had already restarted it ${timing.maxRecoveries} ` +
-        "times, whether or not those restarts brought frames back; leaving it alone until it gets a new srcObject."
+        "times, whether or not those restarts brought frames back; leaving it alone while it plays this stream."
       );
   }
 }
