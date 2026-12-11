@@ -1293,6 +1293,73 @@ scratch.height = video.videoHeight;
 scratch.getContext("2d").drawImage(video, 0, 0);
 ```
 
+### WebKit on Linux sometimes stops a canvas stream after the first frame
+
+A third defect, separate from [`readyState` stuck at 3](#webkitgtk-never-reports-readystate--4) and from [the silent `requestVideoFrameCallback`](#under-xvfb-webkit-never-fires-requestvideoframecallback), and intermittent. In WebKit on Linux, a `<video>` playing a canvas-capture stream occasionally stops after its first frame and never starts again. It happens both headed under xvfb and headless. The measurements below were taken headed under xvfb, with Playwright WebKit on iPhone emulation.
+
+What a stalled video looks like:
+
+- `getVideoPlaybackQuality().totalVideoFrames` stays at 0 or 1.
+- `readyState` is 3 or 4, so nothing looks wrong from the outside.
+- The stream's video track is `live`, `enabled` and not `muted` throughout.
+
+Roughly 4–10% of page loads stalled in a run, in clusters over time. A stall never cleared by itself: waiting 2 s brought no new frames in any of them. A consumer waiting for a frame, with `requestVideoFrameCallback` or any other signal derived from presentation, waits until its own timeout.
+
+It is not caused by this library. Over 200 loads, 4 of 98 stalled with `emulateVideoFrameCallback` on and 6 of 96 with it off, and a bare `canvas.captureStream(30)` stalls the same way ([#91](https://github.com/eatsjobs/media-mock/issues/91)). A downstream camera e2e suite running headed WebKit under xvfb saw it on a few percent of camera starts.
+
+Five ways to restart a stalled video were tried. A restart counted as working only if the video then held at least 15 fps for 1.5 s:
+
+| Method | Recovered |
+| --- | --- |
+| Toggle `track.enabled` | 8 of 9 |
+| Set `srcObject` to the same stream again | 6 of 8 |
+| `pause()` then `play()` | 3 of 6 |
+| `load()` then `play()` | 3 of 7 |
+| `requestFrame()` | 0 of 7 |
+
+No single method always works, but trying them in turn recovered every stall seen (20 of 20).
+
+With `emulateVideoFrameCallback` on, the mock now does that for the videos it is driving. When a video that is playing a stream this library produced shows no new frame for 1.5 s (or five frame intervals, if that is longer), it logs a warning and restarts the video, one step at a time, waiting 1 s after each for frames to resume:
+
+1. Toggle `track.enabled` off for 50 ms, then back on.
+2. Set `srcObject` to the same stream again and call `play()`.
+3. Call `load()` and `play()`.
+4. If frames still have not come back, log that the video could not be restarted.
+
+The first warning is the one you will see in your test log:
+
+```text
+media-mock: a <video> playing a mocked stream has stopped showing new frames while its track is live. WebKit sometimes stops a canvas-capture stream after its first frame (see https://github.com/eatsjobs/media-mock/tree/main/packages/media-mock#webkit-on-linux-sometimes-stops-a-canvas-stream-after-the-first-frame). Restarting it by toggling track.enabled.
+```
+
+Later steps log `the stalled <video> is still showing no new frames` with the step being tried, and a successful restart logs `the stalled <video> recovered and shows new frames again`.
+
+The recovery is deliberately cautious:
+
+- It only acts on a video that is playing, visible, and has a live, enabled, unmuted track. A paused element, a hidden tab, a stopped or disabled track, and a video whose source was swapped to a canvas the mock is no longer painting are all left alone.
+- A video is restarted at most 3 times per stream. After that it logs one last warning and is left alone until it gets a new `srcObject`.
+- It never fires a callback without a frame. A restart only starts the stream again; the pending `requestVideoFrameCallback` runs once a real frame arrives.
+
+Setting `srcObject` again re-runs the browser's media load algorithm, so after step 2 the element fires `abort`, `emptied`, `loadstart`, `loadedmetadata`, `loadeddata`, `canplay` and `playing` a second time. Toggling `track.enabled` fires no events on the element. Code that reacts to `loadedmetadata` should expect to see it twice for a video that was restarted. This only happens where the video would otherwise have hung.
+
+Without `emulateVideoFrameCallback` there is neither a warning nor a recovery, although the stall happens just the same. Where you control the test, watch the frame count yourself and toggle the track when it stops moving:
+
+```typescript
+async function restartIfStalled(video: HTMLVideoElement) {
+  const frames = () => video.getVideoPlaybackQuality().totalVideoFrames;
+  const before = frames();
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  if (video.paused || frames() !== before) return;
+
+  const [track] = (video.srcObject as MediaStream).getVideoTracks();
+  track.enabled = false;
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  track.enabled = true;
+}
+```
+
+If the toggle does not bring frames back, setting `srcObject` again and calling `play()` is the next thing to try, as above. Do not `await` that `play()`: in this WebKit build it can stay pending forever.
+
 ### Debugging
 
 `enableDebugMode()` appends the canvas and the loaded image used by the canvas to the document.body. Once a stream is live, a thumbnail in the bottom-right corner plays it and shows the format and rate of the frames it delivers, read the way a consumer reads them — `NV12 · 30 fps` with [NV12 output](#delivering-yuv-frames-like-a-real-camera), `BGRA · 30 fps` with canvas capture.
