@@ -780,7 +780,7 @@ export class MediaMockClass {
 
     if (resolved.emulateVideoFrameCallback) {
       const ours = (stream: MediaStream) => this.ownStreams.has(stream);
-      this.frameCallbacks.install(ours);
+      this.frameCallbacks.install(ours, () => true);
       this.readyState.install(ours);
     }
 
