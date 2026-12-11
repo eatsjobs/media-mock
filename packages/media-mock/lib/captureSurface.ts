@@ -10,6 +10,9 @@ import type { FrameSource } from "./sources/FrameSource";
  * page and are never styled, moved or removed.
  */
 export class CaptureSurface {
+  /** Whether the source left the canvas as it was on the last tick. */
+  private lastPaintUnchanged = false;
+
   private constructor(
     readonly canvas: HTMLCanvasElement,
     /** 2D context, only for a canvas we created and paint into. */
@@ -104,7 +107,16 @@ export class CaptureSurface {
     if (!this.ctx) {
       return;
     }
-    source.drawInto?.(this.ctx, this.resolution.width, this.resolution.height);
+    const painted = source.drawInto?.(
+      this.ctx,
+      this.resolution.width,
+      this.resolution.height,
+    );
+    this.lastPaintUnchanged = painted === false;
+  }
+
+  get leftUnchanged(): boolean {
+    return this.lastPaintUnchanged;
   }
 
   /** Flushes pending GPU work so the first captured frame is not blank. */

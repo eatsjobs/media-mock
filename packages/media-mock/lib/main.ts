@@ -107,6 +107,18 @@ export interface MockOptions {
    * stalled. Videos playing anything else keep the browser's own behaviour, and
    * `unmock()` puts everything back.
    *
+   * WebKit on Linux, headed under xvfb or headless, sometimes stops a canvas
+   * stream after its first frame. With this on, the mock warns and restarts a
+   * video playing the active stream that has stopped, escalating in order: toggle
+   * `track.enabled`, reassign `srcObject` and call `play()`, then `load()` and
+   * `play()`. The restart can make the element fire its load events again, and
+   * rejects a `play()` promise still pending then with an `AbortError`. A video
+   * that has not shown its first frame, one on an earlier stream, or one on a
+   * stream the mock no longer paints is left alone, and so is a stream captured
+   * from a canvas you render yourself (`setSource(canvas)`): the mock cannot
+   * tell a canvas left static on purpose from a stall. Use the README's manual
+   * workaround for those if needed.
+   *
    * @default false
    */
   emulateVideoFrameCallback?: boolean;
@@ -584,6 +596,28 @@ export class MediaMockClass {
   }
 
   /**
+   * Whether the mock is still painting frames into the given stream: it is the
+   * active one, captured from the canvas the mock owns, with the loop running
+   * and the source changing the canvas.
+   * A canvas the consumer renders may be static or paused on purpose, which
+   * looks the same as a stall from here, so its stream never counts.
+   */
+  private isProducing(stream: MediaStream): boolean {
+    const surface = this.surface;
+    const source = this.source;
+    if (
+      stream !== this.currentStream ||
+      !surface ||
+      !source ||
+      source.captureCanvas
+    ) {
+      return false;
+    }
+
+    return surface.owned && this.loop.running && !surface.leftUnchanged;
+  }
+
+  /**
    * Normalises whatever was handed to {@link setSource} into a FrameSource.
    */
   private toFrameSource(
@@ -780,7 +814,7 @@ export class MediaMockClass {
 
     if (resolved.emulateVideoFrameCallback) {
       const ours = (stream: MediaStream) => this.ownStreams.has(stream);
-      this.frameCallbacks.install(ours);
+      this.frameCallbacks.install(ours, (stream) => this.isProducing(stream));
       this.readyState.install(ours);
     }
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createMediaMock, devices } from "../lib/main";
+import { ReadyStateReporter } from "../lib/readyState";
 
 /**
  * WebKit on Linux parks a mocked stream at HAVE_FUTURE_DATA forever. Every
@@ -119,6 +120,21 @@ describe("readyState reported from arriving frames", () => {
     expect(video.readyState).toBe(HAVE_ENOUGH_DATA);
   });
 
+  it("should report readiness as soon as frames arrive after a reload resets the count", async () => {
+    const { video, counter } = videoWithFrameCounter(await parkedStream());
+    counter.frames = 50;
+    video.readyState;
+    counter.frames = 51;
+    expect(video.readyState).toBe(HAVE_ENOUGH_DATA);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+
+    counter.frames = 0;
+    video.readyState;
+    counter.frames = 1;
+
+    expect(video.readyState).toBe(HAVE_ENOUGH_DATA);
+  });
+
   it("should not speak for a stream the mock did not create", async () => {
     await parkedStream();
     const canvas = document.createElement("canvas");
@@ -139,5 +155,44 @@ describe("readyState reported from arriving frames", () => {
     document.body.append(video);
 
     expect(video.readyState).toBe(0);
+  });
+});
+
+describe("uninstalling the readyState patch", () => {
+  afterEach(() => {
+    Object.defineProperty(
+      HTMLMediaElement.prototype,
+      "readyState",
+      nativeDescriptor,
+    );
+  });
+
+  it("should keep a patch made after install", () => {
+    const reporter = new ReadyStateReporter();
+    reporter.install(() => false);
+    const laterGetter = () => HAVE_ENOUGH_DATA;
+    Object.defineProperty(HTMLMediaElement.prototype, "readyState", {
+      configurable: true,
+      get: laterGetter,
+    });
+
+    reporter.uninstall();
+
+    expect(
+      Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "readyState")
+        ?.get,
+    ).toBe(laterGetter);
+  });
+
+  it("should put the native getter back when nothing patched it since", () => {
+    const reporter = new ReadyStateReporter();
+    reporter.install(() => false);
+
+    reporter.uninstall();
+
+    expect(
+      Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "readyState")
+        ?.get,
+    ).toBe(nativeDescriptor.get);
   });
 });
