@@ -1340,7 +1340,7 @@ The recovery is deliberately cautious:
 - A video is recovered at most 3 times per stream. If it stalls a fourth time after three successful recoveries, it logs one last warning and is left alone until it gets a new `srcObject`.
 - It never fires a callback without a frame. A restart only starts the stream again; the pending `requestVideoFrameCallback` runs once a real frame arrives.
 
-Setting `srcObject` again (step 2) and `load()` (step 3) both re-run the browser's media load algorithm, so after either the element fires `abort`, `emptied`, `loadstart`, `loadedmetadata`, `loadeddata`, `canplay` and `playing` again. Toggling `track.enabled` fires no events on the element. Code that reacts to `loadedmetadata` should expect to see it twice for a video that was restarted. This only happens where the video would otherwise have hung.
+Setting `srcObject` again (step 2) and `load()` (step 3) both re-run the browser's media load algorithm, so after either the element fires `abort`, `emptied`, `loadstart`, `loadedmetadata`, `loadeddata`, `canplay` and `playing` again. Toggling `track.enabled` fires no events on the element. Code that reacts to `loadedmetadata` should expect to see it again for a video that was restarted. This only happens where the video would otherwise have hung.
 
 Without `emulateVideoFrameCallback` there is neither a warning nor a recovery, although the stall happens just the same. Where you control the test, watch the frame count yourself and toggle the track when it stops moving:
 
