@@ -402,6 +402,67 @@ describe("restarting a stalled video", () => {
   });
 });
 
+describe("patching track.enabled while installed", () => {
+  const enabledDescriptor = Object.getOwnPropertyDescriptor(
+    MediaStreamTrack.prototype,
+    "enabled",
+  ) as PropertyDescriptor;
+
+  afterEach(() => {
+    Object.defineProperty(
+      MediaStreamTrack.prototype,
+      "enabled",
+      enabledDescriptor,
+    );
+  });
+
+  it("should keep a patch made after install when uninstalled", () => {
+    const driver = new VideoFrameCallbackDriver();
+    driver.install(
+      () => false,
+      () => false,
+    );
+    const installed = Object.getOwnPropertyDescriptor(
+      MediaStreamTrack.prototype,
+      "enabled",
+    ) as PropertyDescriptor;
+    const laterPatch = vi.fn(function (
+      this: MediaStreamTrack,
+      enabled: boolean,
+    ) {
+      installed.set?.call(this, enabled);
+    });
+    Object.defineProperty(MediaStreamTrack.prototype, "enabled", {
+      ...installed,
+      set: laterPatch,
+    });
+
+    driver.uninstall();
+
+    expect(
+      Object.getOwnPropertyDescriptor(MediaStreamTrack.prototype, "enabled")
+        ?.set,
+    ).toBe(laterPatch);
+  });
+
+  it("should install where MediaStreamTrack is missing", () => {
+    const driver = new VideoFrameCallbackDriver();
+    const nativeTrack = globalThis.MediaStreamTrack;
+    Reflect.deleteProperty(globalThis, "MediaStreamTrack");
+    try {
+      expect(() =>
+        driver.install(
+          () => false,
+          () => false,
+        ),
+      ).not.toThrow();
+    } finally {
+      globalThis.MediaStreamTrack = nativeTrack;
+      driver.uninstall();
+    }
+  });
+});
+
 describe("restarting only streams the mock is still painting", () => {
   const mock = createMediaMock();
   const videos: HTMLVideoElement[] = [];

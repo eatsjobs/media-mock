@@ -164,6 +164,9 @@ export class VideoFrameCallbackDriver {
    * Returns what puts the native accessor back.
    */
   private noticeConsumerEnabledWrites(): VoidFunction {
+    if (typeof MediaStreamTrack === "undefined") {
+      return () => undefined;
+    }
     const prototype = MediaStreamTrack.prototype;
     const native = Object.getOwnPropertyDescriptor(prototype, "enabled");
     if (!native?.get || !native.set || !native.configurable) {
@@ -171,7 +174,7 @@ export class VideoFrameCallbackDriver {
     }
     const nativeSet = native.set;
     const driver = this;
-    Object.defineProperty(prototype, "enabled", {
+    const patched: PropertyDescriptor = {
       ...native,
       set(this: MediaStreamTrack, enabled: boolean) {
         const toggle = driver.writingEnabled
@@ -182,8 +185,14 @@ export class VideoFrameCallbackDriver {
         }
         nativeSet.call(this, enabled);
       },
-    });
-    return () => Object.defineProperty(prototype, "enabled", native);
+    };
+    Object.defineProperty(prototype, "enabled", patched);
+    return () => {
+      const current = Object.getOwnPropertyDescriptor(prototype, "enabled");
+      if (current?.set === patched.set) {
+        Object.defineProperty(prototype, "enabled", native);
+      }
+    };
   }
 
   private toggleOf(track: MediaStreamTrack): Toggle | undefined {
