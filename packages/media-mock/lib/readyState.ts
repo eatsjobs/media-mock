@@ -67,7 +67,7 @@ export class ReadyStateReporter {
     const nativeGet = native.get;
     const reporter = this;
 
-    Object.defineProperty(prototype, "readyState", {
+    const patched: PropertyDescriptor = {
       configurable: true,
       enumerable: native.enumerable,
       get(this: HTMLMediaElement): number {
@@ -90,14 +90,18 @@ export class ReadyStateReporter {
           ? HAVE_ENOUGH_DATA
           : reported;
       },
-    });
+    };
+    Object.defineProperty(prototype, "readyState", patched);
 
     this.restore = () => {
-      Object.defineProperty(prototype, "readyState", native);
+      const current = Object.getOwnPropertyDescriptor(prototype, "readyState");
+      if (current?.get === patched.get) {
+        Object.defineProperty(prototype, "readyState", native);
+      }
     };
   }
 
-  /** Puts the native getter back. */
+  /** Puts the native getter back, unless something patched it since. */
   uninstall(): void {
     this.restore?.();
     this.restore = undefined;

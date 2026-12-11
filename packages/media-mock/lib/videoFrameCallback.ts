@@ -122,7 +122,7 @@ export class VideoFrameCallbackDriver {
     const nativeCancel = prototype.cancelVideoFrameCallback;
     const driver = this;
 
-    prototype.requestVideoFrameCallback = function (
+    const request = function (
       this: HTMLVideoElement,
       callback: VideoFrameRequestCallback,
     ): number {
@@ -130,15 +130,13 @@ export class VideoFrameCallbackDriver {
         ? driver.schedule(this, callback)
         : nativeRequest.call(this, callback);
     };
-
-    prototype.cancelVideoFrameCallback = function (
-      this: HTMLVideoElement,
-      handle: number,
-    ): void {
+    const cancel = function (this: HTMLVideoElement, handle: number): void {
       if (!driver.pending.delete(handle)) {
         nativeCancel.call(this, handle);
       }
     };
+    prototype.requestVideoFrameCallback = request;
+    prototype.cancelVideoFrameCallback = cancel;
 
     const restoreEnabled = this.noticeConsumerEnabledWrites();
 
@@ -152,8 +150,12 @@ export class VideoFrameCallbackDriver {
     }, POLL_INTERVAL_MS);
 
     this.restore = () => {
-      prototype.requestVideoFrameCallback = nativeRequest;
-      prototype.cancelVideoFrameCallback = nativeCancel;
+      if (prototype.requestVideoFrameCallback === request) {
+        prototype.requestVideoFrameCallback = nativeRequest;
+      }
+      if (prototype.cancelVideoFrameCallback === cancel) {
+        prototype.cancelVideoFrameCallback = nativeCancel;
+      }
       restoreEnabled();
     };
   }
@@ -205,8 +207,8 @@ export class VideoFrameCallbackDriver {
   }
 
   /**
-   * Puts the browser's own implementation back, drops any pending work and
-   * re-enables a track a restart left disabled.
+   * Puts the browser's own implementation back where nothing patched it since,
+   * drops any pending work and re-enables a track a restart left disabled.
    */
   uninstall(): void {
     if (this.timer !== undefined) {

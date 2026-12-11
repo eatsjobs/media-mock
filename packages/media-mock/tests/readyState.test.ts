@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createMediaMock, devices } from "../lib/main";
+import { ReadyStateReporter } from "../lib/readyState";
 
 /**
  * WebKit on Linux parks a mocked stream at HAVE_FUTURE_DATA forever. Every
@@ -154,5 +155,44 @@ describe("readyState reported from arriving frames", () => {
     document.body.append(video);
 
     expect(video.readyState).toBe(0);
+  });
+});
+
+describe("uninstalling the readyState patch", () => {
+  afterEach(() => {
+    Object.defineProperty(
+      HTMLMediaElement.prototype,
+      "readyState",
+      nativeDescriptor,
+    );
+  });
+
+  it("should keep a patch made after install", () => {
+    const reporter = new ReadyStateReporter();
+    reporter.install(() => false);
+    const laterGetter = () => HAVE_ENOUGH_DATA;
+    Object.defineProperty(HTMLMediaElement.prototype, "readyState", {
+      configurable: true,
+      get: laterGetter,
+    });
+
+    reporter.uninstall();
+
+    expect(
+      Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "readyState")
+        ?.get,
+    ).toBe(laterGetter);
+  });
+
+  it("should put the native getter back when nothing patched it since", () => {
+    const reporter = new ReadyStateReporter();
+    reporter.install(() => false);
+
+    reporter.uninstall();
+
+    expect(
+      Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, "readyState")
+        ?.get,
+    ).toBe(nativeDescriptor.get);
   });
 });

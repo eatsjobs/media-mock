@@ -402,11 +402,13 @@ describe("restarting a stalled video", () => {
   });
 });
 
-describe("patching track.enabled while installed", () => {
+describe("patching prototypes while installed", () => {
   const enabledDescriptor = Object.getOwnPropertyDescriptor(
     MediaStreamTrack.prototype,
     "enabled",
   ) as PropertyDescriptor;
+  const nativeRequest = HTMLVideoElement.prototype.requestVideoFrameCallback;
+  const nativeCancel = HTMLVideoElement.prototype.cancelVideoFrameCallback;
 
   afterEach(() => {
     Object.defineProperty(
@@ -414,9 +416,49 @@ describe("patching track.enabled while installed", () => {
       "enabled",
       enabledDescriptor,
     );
+    HTMLVideoElement.prototype.requestVideoFrameCallback = nativeRequest;
+    HTMLVideoElement.prototype.cancelVideoFrameCallback = nativeCancel;
   });
 
-  it("should keep a patch made after install when uninstalled", () => {
+  it("should keep frame-callback patches made after install when uninstalled", () => {
+    const driver = new VideoFrameCallbackDriver();
+    driver.install(
+      () => false,
+      () => false,
+    );
+    const laterRequest = vi.fn(() => 0);
+    const laterCancel = vi.fn();
+    HTMLVideoElement.prototype.requestVideoFrameCallback = laterRequest;
+    HTMLVideoElement.prototype.cancelVideoFrameCallback = laterCancel;
+
+    driver.uninstall();
+
+    expect(HTMLVideoElement.prototype.requestVideoFrameCallback).toBe(
+      laterRequest,
+    );
+    expect(HTMLVideoElement.prototype.cancelVideoFrameCallback).toBe(
+      laterCancel,
+    );
+  });
+
+  it("should put the native frame callbacks back when nothing patched them since", () => {
+    const driver = new VideoFrameCallbackDriver();
+    driver.install(
+      () => false,
+      () => false,
+    );
+
+    driver.uninstall();
+
+    expect(HTMLVideoElement.prototype.requestVideoFrameCallback).toBe(
+      nativeRequest,
+    );
+    expect(HTMLVideoElement.prototype.cancelVideoFrameCallback).toBe(
+      nativeCancel,
+    );
+  });
+
+  it("should keep an enabled patch made after install when uninstalled", () => {
     const driver = new VideoFrameCallbackDriver();
     driver.install(
       () => false,
