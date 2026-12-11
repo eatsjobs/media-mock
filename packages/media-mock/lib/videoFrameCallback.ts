@@ -323,6 +323,7 @@ export class VideoFrameCallbackDriver {
         now,
         frames: presentedFrames(video),
         eligible: this.isMeantToPlay(video, stream, track),
+        started: hasShownAFrame(video),
         frameRate: track?.getSettings().frameRate,
       });
       this.carryOut(action, video, stream, track);
@@ -352,7 +353,6 @@ export class VideoFrameCallbackDriver {
   ): boolean {
     return (
       this.isProducing(stream) &&
-      hasShownAFrame(video) &&
       !video.paused &&
       track?.readyState === "live" &&
       track.enabled &&

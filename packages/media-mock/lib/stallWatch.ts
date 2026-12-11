@@ -56,6 +56,11 @@ export interface StallObservation {
   frames: number;
   /** False while the video is meant to be frozen (paused, hidden, track off, ...). */
   eligible: boolean;
+  /**
+   * False until the video has shown or loaded a frame. Only opening a stall
+   * window waits for it: a restart that reloads the element starts it over.
+   */
+  started?: boolean;
   frameRate?: number;
 }
 
@@ -116,7 +121,16 @@ export class StallWatch {
       : this.checkRestart(observation);
   }
 
-  private watch({ now, frames, frameRate }: StallObservation): StallAction {
+  private watch({
+    now,
+    frames,
+    started = true,
+    frameRate,
+  }: StallObservation): StallAction {
+    if (!started) {
+      this.windowStart = undefined;
+      return "none";
+    }
     if (this.windowStart === undefined || frames !== this.windowStart.frames) {
       this.windowStart = { now, frames };
       return "none";

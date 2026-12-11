@@ -237,6 +237,29 @@ describe("restarting a stalled video", () => {
     expect(track.enabled).toBe(false);
   });
 
+  it("should reach load() when setting srcObject again starts the element over", async () => {
+    const { video, counter } = playingVideo();
+    let reloaded = false;
+    Object.defineProperty(video, "readyState", {
+      configurable: true,
+      get: () =>
+        reloaded
+          ? HTMLMediaElement.HAVE_NOTHING
+          : HTMLMediaElement.HAVE_ENOUGH_DATA,
+    });
+    recordSrcObject(video, () => {
+      reloaded = true;
+      counter.frames = 0;
+    });
+    const load = vi.fn();
+    video.load = load;
+    video.requestVideoFrameCallback(() => undefined);
+
+    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce(), {
+      timeout: 3000,
+    });
+  });
+
   it("should leave a paused video alone", async () => {
     const { track, video, state } = playingVideo();
     state.paused = true;

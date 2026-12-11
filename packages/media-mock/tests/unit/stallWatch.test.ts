@@ -9,7 +9,7 @@ import {
 function at(
   now: number,
   frames: number,
-  extra: { eligible?: boolean; frameRate?: number } = {},
+  extra: { eligible?: boolean; started?: boolean; frameRate?: number } = {},
 ) {
   return { now, frames, eligible: true, ...extra };
 }
@@ -52,6 +52,34 @@ describe("StallWatch", () => {
       "none",
       "toggleEnabled",
     ]);
+  });
+
+  it("should not open a window before the video has started", () => {
+    const watch = new StallWatch();
+
+    expect(
+      observeAll(watch, [
+        at(0, 0, { started: false }),
+        at(1500, 0, { started: false }),
+        at(1600, 0),
+        at(3099, 0),
+        at(3100, 0),
+      ]),
+    ).toEqual(["none", "none", "none", "none", "toggleEnabled"]);
+  });
+
+  it("should keep a restart going while the reload it caused has not started", () => {
+    const watch = new StallWatch();
+
+    expect(
+      observeAll(watch, [
+        at(0, 1),
+        at(1500, 1),
+        at(2500, 1),
+        at(2510, 0, { started: false }),
+        at(3510, 0, { started: false }),
+      ]),
+    ).toEqual(["none", "toggleEnabled", "reassignSrcObject", "none", "load"]);
   });
 
   it("should escalate through the restart steps while frames stay flat", () => {
