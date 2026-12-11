@@ -113,7 +113,9 @@ export interface MockOptions {
    * `track.enabled`, reassign `srcObject` and call `play()`, then `load()` and
    * `play()`. The restart can make the element fire its load events again. A
    * video on an earlier stream, or on a stream the mock no longer paints, is
-   * left alone.
+   * left alone, and so is a stream captured from a canvas you render yourself
+   * (`setSource(canvas)`): the mock cannot tell a canvas left static on purpose
+   * from a stall. Use the README's manual workaround for those if needed.
    *
    * @default false
    */
@@ -592,21 +594,24 @@ export class MediaMockClass {
   }
 
   /**
-   * Whether the mock is still feeding frames into the given stream: it is the
-   * active one, and its canvas is either the consumer's own canvas, which the
-   * consumer renders, or the one the mock paints on a running loop. The
-   * opposite of what {@link warnIfLiveStreamCannotFollow} reports.
+   * Whether the mock is still painting frames into the given stream: it is the
+   * active one, captured from the canvas the mock owns, with the loop running.
+   * A canvas the consumer renders may be static or paused on purpose, which
+   * looks the same as a stall from here, so its stream never counts.
    */
   private isProducing(stream: MediaStream): boolean {
     const surface = this.surface;
     const source = this.source;
-    if (stream !== this.currentStream || !surface || !source) {
+    if (
+      stream !== this.currentStream ||
+      !surface ||
+      !source ||
+      source.captureCanvas
+    ) {
       return false;
     }
 
-    return source.captureCanvas
-      ? source.captureCanvas === surface.canvas
-      : surface.owned && this.loop.running;
+    return surface.owned && this.loop.running;
   }
 
   /**

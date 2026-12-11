@@ -31,6 +31,7 @@ const STEP_MS = 200;
 const LONGER_THAN_THE_WINDOW_MS = 500;
 const PAST_THE_NEXT_RESTART_STEP_MS = 700;
 const DEFAULT_WINDOW_PLUS_MARGIN_MS = 2500;
+const DEFAULT_WINDOW_AND_STEPS_PLUS_MARGIN_MS = 5500;
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -348,7 +349,7 @@ describe("restarting only streams the mock is still painting", () => {
     video.requestVideoFrameCallback(() => undefined);
 
     await vi.waitFor(() => expect(enabledWrites).toEqual([false, true]), {
-      timeout: 3000,
+      timeout: 6000,
     });
     expect(
       warnings().some((message) => message.includes("track.enabled")),
@@ -369,6 +370,24 @@ describe("restarting only streams the mock is still painting", () => {
     expect(enabledWrites).toEqual([]);
     expect(warnings()).toHaveLength(1);
     expect(warnings()[0]).toContain("different canvas");
+  });
+
+  it("should leave a stream captured from a canvas the consumer renders alone", async () => {
+    const consumerCanvas = document.createElement("canvas");
+    consumerCanvas.width = 64;
+    consumerCanvas.height = 64;
+    consumerCanvas.getContext("2d")?.fillRect(0, 0, 64, 64);
+    await mock.setSource(consumerCanvas);
+    const { track, video } = await playingMockedVideo();
+    const enabledWrites = recordEnabled(track);
+    const srcObjectWrites = recordSrcObject(video);
+    video.requestVideoFrameCallback(() => undefined);
+
+    await wait(DEFAULT_WINDOW_AND_STEPS_PLUS_MARGIN_MS);
+
+    expect(enabledWrites).toEqual([]);
+    expect(srcObjectWrites).toEqual([]);
+    expect(warnings()).toEqual([]);
   });
 
   it("should leave a video on an earlier stream alone after a new getUserMedia", async () => {
