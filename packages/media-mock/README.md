@@ -1319,12 +1319,12 @@ Five ways to restart a stalled video were tried. A restart counted as working on
 
 No single method always works, but trying them in turn recovered every stall seen (20 of 20).
 
-With `emulateVideoFrameCallback` on, the mock now does that for the videos it is driving. When a video that is playing a stream this library produced shows no new frame for 1.5 s (or five frame intervals, if that is longer), it logs a warning and restarts the video, one step at a time, waiting 1 s after each for frames to resume:
+With `emulateVideoFrameCallback` on, the mock now does that for the videos it is driving. When a video that is playing a stream this library produced and has a `requestVideoFrameCallback` waiting shows no new frame for 1.5 s (or five frame intervals, if that is longer), it logs a warning and restarts the video, one step at a time, waiting 1 s after each for frames to resume:
 
 1. Toggle `track.enabled` off for 50 ms, then back on.
 2. Set `srcObject` to the same stream again and call `play()`.
 3. Call `load()` and `play()`.
-4. If frames still have not come back, log that the video could not be restarted.
+4. If frames still have not come back after step 3, log that the video could not be restarted. The video is then left alone for good, with no further warning.
 
 The first warning is the one you will see in your test log:
 
@@ -1336,11 +1336,11 @@ Later steps log `the stalled <video> is still showing no new frames` with the st
 
 The recovery is deliberately cautious:
 
-- It only acts on a video that is playing, visible, and has a live, enabled, unmuted track. A paused element, a hidden tab, a stopped or disabled track, and a video whose source was swapped to a canvas the mock is no longer painting are all left alone.
-- A video is restarted at most 3 times per stream. After that it logs one last warning and is left alone until it gets a new `srcObject`.
+- It only acts on a video that has a `requestVideoFrameCallback` waiting, is playing and visible, and has a live, enabled, unmuted track. A suite that only polls `totalVideoFrames` or calls `drawImage`, and never asks for a frame callback, gets no warning and no restart: use the manual workaround below. A paused element, a hidden tab, a stopped or disabled track, and a video whose source was swapped to a canvas the mock is no longer painting are all left alone.
+- A video is recovered at most 3 times per stream. If it stalls a fourth time after three successful recoveries, it logs one last warning and is left alone until it gets a new `srcObject`.
 - It never fires a callback without a frame. A restart only starts the stream again; the pending `requestVideoFrameCallback` runs once a real frame arrives.
 
-Setting `srcObject` again re-runs the browser's media load algorithm, so after step 2 the element fires `abort`, `emptied`, `loadstart`, `loadedmetadata`, `loadeddata`, `canplay` and `playing` a second time. Toggling `track.enabled` fires no events on the element. Code that reacts to `loadedmetadata` should expect to see it twice for a video that was restarted. This only happens where the video would otherwise have hung.
+Setting `srcObject` again (step 2) and `load()` (step 3) both re-run the browser's media load algorithm, so after either the element fires `abort`, `emptied`, `loadstart`, `loadedmetadata`, `loadeddata`, `canplay` and `playing` again. Toggling `track.enabled` fires no events on the element. Code that reacts to `loadedmetadata` should expect to see it twice for a video that was restarted. This only happens where the video would otherwise have hung.
 
 Without `emulateVideoFrameCallback` there is neither a warning nor a recovery, although the stall happens just the same. Where you control the test, watch the frame count yourself and toggle the track when it stops moving:
 
@@ -1358,7 +1358,7 @@ async function restartIfStalled(video: HTMLVideoElement) {
 }
 ```
 
-If the toggle does not bring frames back, setting `srcObject` again and calling `play()` is the next thing to try, as above. Do not `await` that `play()`: in this WebKit build it can stay pending forever.
+If the toggle does not bring frames back, setting `srcObject` again and calling `play()` is the next thing to try, as above. Do not `await` that `play()`: in the WebKit builds that stall, it can stay pending forever.
 
 ### Debugging
 
