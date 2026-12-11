@@ -119,6 +119,21 @@ describe("readyState reported from arriving frames", () => {
     expect(video.readyState).toBe(HAVE_ENOUGH_DATA);
   });
 
+  it("should report readiness as soon as frames arrive after a reload resets the count", async () => {
+    const { video, counter } = videoWithFrameCounter(await parkedStream());
+    counter.frames = 50;
+    video.readyState;
+    counter.frames = 51;
+    expect(video.readyState).toBe(HAVE_ENOUGH_DATA);
+    await new Promise((resolve) => setTimeout(resolve, 700));
+
+    counter.frames = 0;
+    video.readyState;
+    counter.frames = 1;
+
+    expect(video.readyState).toBe(HAVE_ENOUGH_DATA);
+  });
+
   it("should not speak for a stream the mock did not create", async () => {
     await parkedStream();
     const canvas = document.createElement("canvas");

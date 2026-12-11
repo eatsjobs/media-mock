@@ -122,6 +122,12 @@ export class ReadyStateReporter {
       return false;
     }
 
+    if (frames < previous.frames) {
+      // The element loaded again, so its count started over.
+      this.progress.set(element, { frames, at: now, confirmed: false });
+      return false;
+    }
+
     if (frames > previous.frames) {
       this.progress.set(element, { frames, at: now, confirmed: true });
       return true;
