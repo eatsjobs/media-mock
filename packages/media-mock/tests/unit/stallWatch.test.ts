@@ -150,7 +150,33 @@ describe("StallWatch", () => {
     ).toEqual(["none", "none", "toggleEnabled"]);
   });
 
-  it("should retire a video after three recoveries", () => {
+  it("should give a restart three frame intervals to bring frames back at slow frame rates", () => {
+    const watch = new StallWatch();
+    const oneFps = { frameRate: 1 };
+    watch.observe(at(0, 1, oneFps));
+    expect(watch.observe(at(5000, 1, oneFps))).toBe("toggleEnabled");
+
+    expect(
+      observeAll(watch, [
+        at(6000, 1, oneFps),
+        at(7000, 2, oneFps),
+        at(7999, 3, oneFps),
+      ]),
+    ).toEqual(["none", "none", "recovered"]);
+  });
+
+  it("should escalate at slow frame rates once three frame intervals pass flat", () => {
+    const watch = new StallWatch();
+    const oneFps = { frameRate: 1 };
+    watch.observe(at(0, 1, oneFps));
+    expect(watch.observe(at(5000, 1, oneFps))).toBe("toggleEnabled");
+
+    expect(
+      observeAll(watch, [at(7999, 1, oneFps), at(8000, 1, oneFps)]),
+    ).toEqual(["none", "reassignSrcObject"]);
+  });
+
+  it("should retire a video after three restarts that recovered", () => {
     const watch = new StallWatch();
     let now = 0;
     let frames = 1;
@@ -175,5 +201,30 @@ describe("StallWatch", () => {
         at(now + 20000, frames + 50),
       ]),
     ).toEqual(["none", "none"]);
+  });
+
+  it("should retire a video after three restarts that were interrupted", () => {
+    const watch = new StallWatch();
+    let now = 0;
+    watch.observe(at(now, 1));
+
+    for (let restart = 0; restart < 3; restart++) {
+      now += 1500;
+      expect(watch.observe(at(now, 1))).toBe("toggleEnabled");
+      now += 100;
+      expect(watch.observe(at(now, 1, { eligible: false }))).toBe("none");
+      expect(watch.observe(at(now, 1))).toBe("none");
+    }
+
+    now += 1500;
+    expect(watch.observe(at(now, 1))).toBe("retire");
+    expect(
+      observeAll(watch, [
+        at(now + 10000, 1),
+        at(now + 20000, 1, { eligible: false }),
+        at(now + 30000, 1),
+        at(now + 40000, 1),
+      ]),
+    ).toEqual(["none", "none", "none", "none"]);
   });
 });

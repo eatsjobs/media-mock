@@ -403,8 +403,8 @@ function warnFor(
       );
     case "retire":
       return (
-        `media-mock: the <video> stalled again after being restarted ${timing.maxRecoveries} ` +
-        "times; leaving it alone until it gets a new srcObject."
+        `media-mock: the <video> stalled again after the mock had already restarted it ${timing.maxRecoveries} ` +
+        "times, whether or not those restarts brought frames back; leaving it alone until it gets a new srcObject."
       );
   }
 }

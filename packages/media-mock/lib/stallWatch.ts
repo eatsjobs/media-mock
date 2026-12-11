@@ -1,8 +1,9 @@
 /**
  * Deciding when a video has stalled and which restart to try next.
  *
- * Under Playwright WebKit on Linux with xvfb, a `<video>` playing a canvas-capture
- * stream stops after its first frame in 4–10% of page loads. The frame count then
+ * In WebKit on Linux, headed under xvfb or headless, a `<video>` playing a
+ * canvas-capture stream sometimes stops after its first frame: in 4–10% of page
+ * loads, measured with Playwright WebKit headed under xvfb. The frame count then
  * stays at 0 or 1 while the track remains live, enabled and unmuted, and it never
  * clears by itself: waiting 2 s brought no new frames in any measured stall. It
  * happens with and without the frame-callback emulation (4 of 98 loads with it on,
@@ -22,9 +23,15 @@ export interface StallTiming {
   windowMs: number;
   /** The window is also stretched to this many frame intervals at slow frame rates. */
   windowFrames: number;
-  /** How long to wait for frames to advance after each restart step. */
+  /**
+   * How long to wait for frames to advance after each restart step, stretched
+   * at slow frame rates to the intervals that confirming a recovery needs.
+   */
   stepMs: number;
-  /** Recoveries allowed per video and stream before it is left alone. */
+  /**
+   * Restart sequences allowed per video and stream before it is left alone,
+   * however each one ended.
+   */
   maxRecoveries: number;
 }
 
@@ -61,18 +68,33 @@ const RESTART_STEPS: readonly RestartStep[] = [
 /** New frames, counted from the lowest count seen since a step, that prove a restart worked. */
 const FRAMES_TO_CONFIRM_RECOVERY = 2;
 
+/** Frame intervals a restart step gets: the confirming frames, plus one of slack. */
+const STEP_FRAMES = FRAMES_TO_CONFIRM_RECOVERY + 1;
+
 type Phase = "watching" | "restarting" | "done";
 
 export function stallWindowMs(timing: StallTiming, frameRate?: number): number {
-  if (frameRate === undefined || !(frameRate > 0)) return timing.windowMs;
-  return Math.max(timing.windowMs, (timing.windowFrames * 1000) / frameRate);
+  return stretchToFrames(timing.windowMs, timing.windowFrames, frameRate);
+}
+
+export function restartStepMs(timing: StallTiming, frameRate?: number): number {
+  return stretchToFrames(timing.stepMs, STEP_FRAMES, frameRate);
+}
+
+function stretchToFrames(
+  ms: number,
+  frames: number,
+  frameRate: number | undefined,
+): number {
+  if (frameRate === undefined || !(frameRate > 0)) return ms;
+  return Math.max(ms, (frames * 1000) / frameRate);
 }
 
 /** One per video and stream pair. */
 export class StallWatch {
   private readonly timing: StallTiming;
   private phase: Phase = "watching";
-  private recoveries = 0;
+  private restartsStarted = 0;
   private windowStart?: { now: number; frames: number };
   private stepIndex = 0;
   private stepStart = 0;
@@ -101,10 +123,11 @@ export class StallWatch {
     }
     if (now - this.windowStart.now < stallWindowMs(this.timing, frameRate))
       return "none";
-    if (this.recoveries >= this.timing.maxRecoveries) {
+    if (this.restartsStarted >= this.timing.maxRecoveries) {
       this.phase = "done";
       return "retire";
     }
+    this.restartsStarted++;
     this.phase = "restarting";
     this.stepIndex = 0;
     this.stepStart = now;
@@ -112,15 +135,19 @@ export class StallWatch {
     return RESTART_STEPS[0];
   }
 
-  private checkRestart({ now, frames }: StallObservation): StallAction {
+  private checkRestart({
+    now,
+    frames,
+    frameRate,
+  }: StallObservation): StallAction {
     this.lowestFrames = Math.min(this.lowestFrames, frames);
     if (frames - this.lowestFrames >= FRAMES_TO_CONFIRM_RECOVERY) {
-      this.recoveries++;
       this.phase = "watching";
       this.windowStart = { now, frames };
       return "recovered";
     }
-    if (now - this.stepStart < this.timing.stepMs) return "none";
+    if (now - this.stepStart < restartStepMs(this.timing, frameRate))
+      return "none";
     this.stepIndex++;
     if (this.stepIndex === RESTART_STEPS.length) {
       this.phase = "done";
