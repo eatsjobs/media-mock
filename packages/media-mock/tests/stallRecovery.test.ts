@@ -7,6 +7,7 @@ import {
   type MockInstance,
   vi,
 } from "vitest";
+import { createMediaMock, devices } from "../lib/main";
 import { VideoFrameCallbackDriver } from "../lib/videoFrameCallback";
 import {
   asPlaying,
@@ -29,6 +30,7 @@ const WINDOW_MS = 200;
 const STEP_MS = 200;
 const LONGER_THAN_THE_WINDOW_MS = 500;
 const PAST_THE_NEXT_RESTART_STEP_MS = 700;
+const DEFAULT_WINDOW_PLUS_MARGIN_MS = 2500;
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -298,5 +300,88 @@ describe("restarting a stalled video", () => {
     } finally {
       window.removeEventListener("error", onError);
     }
+  });
+});
+
+describe("restarting only streams the mock is still painting", () => {
+  const mock = createMediaMock();
+  const videos: HTMLVideoElement[] = [];
+  const streams: MediaStream[] = [];
+  let warn: MockInstance<typeof console.warn>;
+
+  beforeEach(() => {
+    warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mock.mock(devices["iPhone 12"], { emulateVideoFrameCallback: true });
+  });
+
+  afterEach(() => {
+    mock.unmock();
+    for (const video of videos.splice(0)) {
+      video.remove();
+    }
+    for (const stream of streams.splice(0)) {
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+    }
+    vi.restoreAllMocks();
+  });
+
+  async function playingMockedVideo() {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    streams.push(stream);
+    const video = attach(stream);
+    videos.push(video);
+    withFrameCounter(video).frames = 1;
+    asPlaying(video);
+    const [track] = stream.getVideoTracks();
+    return { stream, track, video };
+  }
+
+  function warnings(): string[] {
+    return warn.mock.calls.map(([message]) => String(message));
+  }
+
+  it("should restart a stalled video playing the mocked stream", async () => {
+    const { track, video } = await playingMockedVideo();
+    const enabledWrites = recordEnabled(track);
+    video.requestVideoFrameCallback(() => undefined);
+
+    await vi.waitFor(() => expect(enabledWrites).toEqual([false, true]), {
+      timeout: 3000,
+    });
+    expect(
+      warnings().some((message) => message.includes("track.enabled")),
+    ).toBe(true);
+  });
+
+  it("should leave a stream alone once a source swap left it on a dead canvas", async () => {
+    const { track, video } = await playingMockedVideo();
+    const consumerCanvas = document.createElement("canvas");
+    consumerCanvas.width = 64;
+    consumerCanvas.height = 64;
+    await mock.setSource(consumerCanvas);
+    const enabledWrites = recordEnabled(track);
+    video.requestVideoFrameCallback(() => undefined);
+
+    await wait(DEFAULT_WINDOW_PLUS_MARGIN_MS);
+
+    expect(enabledWrites).toEqual([]);
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0]).toContain("different canvas");
+  });
+
+  it("should leave a video on an earlier stream alone after a new getUserMedia", async () => {
+    const { track, video } = await playingMockedVideo();
+    const enabledWrites = recordEnabled(track);
+    const next = await navigator.mediaDevices.getUserMedia({ video: true });
+    streams.push(next);
+    expect(video.srcObject).not.toBe(next);
+    video.requestVideoFrameCallback(() => undefined);
+
+    await wait(DEFAULT_WINDOW_PLUS_MARGIN_MS);
+
+    expect(enabledWrites).toEqual([]);
+    expect(warnings()).toEqual([]);
   });
 });

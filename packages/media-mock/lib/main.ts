@@ -107,6 +107,14 @@ export interface MockOptions {
    * stalled. Videos playing anything else keep the browser's own behaviour, and
    * `unmock()` puts everything back.
    *
+   * WebKit on Linux, headed under xvfb or headless, sometimes stops a canvas
+   * stream after its first frame. With this on, the mock warns and restarts a
+   * video playing the active stream that has stopped, escalating in order: toggle
+   * `track.enabled`, reassign `srcObject` and call `play()`, then `load()` and
+   * `play()`. The restart can make the element fire its load events again. A
+   * video on an earlier stream, or on a stream the mock no longer paints, is
+   * left alone.
+   *
    * @default false
    */
   emulateVideoFrameCallback?: boolean;
@@ -584,6 +592,24 @@ export class MediaMockClass {
   }
 
   /**
+   * Whether the mock is still feeding frames into the given stream: it is the
+   * active one, and its canvas is either the consumer's own canvas, which the
+   * consumer renders, or the one the mock paints on a running loop. The
+   * opposite of what {@link warnIfLiveStreamCannotFollow} reports.
+   */
+  private isProducing(stream: MediaStream): boolean {
+    const surface = this.surface;
+    const source = this.source;
+    if (stream !== this.currentStream || !surface || !source) {
+      return false;
+    }
+
+    return source.captureCanvas
+      ? source.captureCanvas === surface.canvas
+      : surface.owned && this.loop.running;
+  }
+
+  /**
    * Normalises whatever was handed to {@link setSource} into a FrameSource.
    */
   private toFrameSource(
@@ -780,7 +806,7 @@ export class MediaMockClass {
 
     if (resolved.emulateVideoFrameCallback) {
       const ours = (stream: MediaStream) => this.ownStreams.has(stream);
-      this.frameCallbacks.install(ours, () => true);
+      this.frameCallbacks.install(ours, (stream) => this.isProducing(stream));
       this.readyState.install(ours);
     }
 
