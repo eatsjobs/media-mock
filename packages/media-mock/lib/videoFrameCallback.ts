@@ -42,6 +42,13 @@ const POLL_INTERVAL_MS = 8;
  */
 const HANDLE_ORIGIN = 1_000_000;
 
+/**
+ * The most time one gap between polls adds to a watch's clock. A longer gap is
+ * a blocked main thread, which stops the mock painting too, so it is not
+ * evidence of a stall.
+ */
+const MAX_COUNTED_POLL_GAP_MS = 100;
+
 /** How long the `track.enabled` restart holds the track disabled. */
 const TOGGLE_HOLD_MS = 50;
 
@@ -63,6 +70,9 @@ interface Watched {
    * blocked main thread does not look like a stretch with nobody waiting.
    */
   lastWaitingPoll: number;
+  /** Time watched, with each gap between polls counted up to a cap. */
+  clock: number;
+  lastPollAt: number;
 }
 
 interface Toggle {
@@ -315,6 +325,10 @@ export class VideoFrameCallbackDriver {
         const toggled = this.watches.get(video);
         if (toggled) {
           toggled.lastWaitingPoll = this.poll;
+          toggled.watch.rebaseStep({
+            now: advanceClock(toggled, now),
+            frames: presentedFrames(video),
+          });
         }
         continue;
       }
@@ -322,16 +336,17 @@ export class VideoFrameCallbackDriver {
       if (!stream) {
         continue;
       }
-      const watched = this.watchedFor(video, stream);
+      const watched = this.watchedFor(video, stream, now);
+      const watchedTime = advanceClock(watched, now);
       const missedAPoll = watched.lastWaitingPoll < this.poll - 1;
       if (missedAPoll) {
-        watched.watch.observe({ now, frames: 0, eligible: false });
+        watched.watch.observe({ now: watchedTime, frames: 0, eligible: false });
       }
       watched.lastWaitingPoll = this.poll;
 
       const [track] = stream.getVideoTracks();
       const action = watched.watch.observe({
-        now,
+        now: watchedTime,
         frames: presentedFrames(video),
         eligible: this.isMeantToPlay(video, stream, track),
         started: hasShownAFrame(video),
@@ -342,7 +357,11 @@ export class VideoFrameCallbackDriver {
   }
 
   /** The watch for this video and stream, started afresh for a new stream. */
-  private watchedFor(video: HTMLVideoElement, stream: MediaStream): Watched {
+  private watchedFor(
+    video: HTMLVideoElement,
+    stream: MediaStream,
+    now: number,
+  ): Watched {
     const watched = this.watches.get(video);
     if (watched?.stream === stream) {
       return watched;
@@ -351,6 +370,8 @@ export class VideoFrameCallbackDriver {
       stream,
       watch: new StallWatch(this.timing),
       lastWaitingPoll: this.poll,
+      clock: 0,
+      lastPollAt: now,
     };
     this.watches.set(video, fresh);
     return fresh;
@@ -428,6 +449,13 @@ export class VideoFrameCallbackDriver {
       this.writingEnabled = false;
     }
   }
+}
+
+/** Advances the watch's clock to `now` and returns it. */
+function advanceClock(watched: Watched, now: number): number {
+  watched.clock += Math.min(now - watched.lastPollAt, MAX_COUNTED_POLL_GAP_MS);
+  watched.lastPollAt = now;
+  return watched.clock;
 }
 
 /**

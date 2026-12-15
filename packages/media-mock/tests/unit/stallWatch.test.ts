@@ -82,6 +82,21 @@ describe("StallWatch", () => {
     ).toEqual(["none", "toggleEnabled", "reassignSrcObject", "none", "load"]);
   });
 
+  it("should count recovery frames from where a step was rebased", () => {
+    const watch = new StallWatch();
+
+    expect(observeAll(watch, [at(0, 1), at(1500, 1)])).toEqual([
+      "none",
+      "toggleEnabled",
+    ]);
+    watch.rebaseStep({ now: 1550, frames: 3 });
+    expect(observeAll(watch, [at(1560, 3), at(2549, 3), at(2550, 3)])).toEqual([
+      "none",
+      "none",
+      "reassignSrcObject",
+    ]);
+  });
+
   it("should escalate through the restart steps while frames stay flat", () => {
     const watch = new StallWatch();
 

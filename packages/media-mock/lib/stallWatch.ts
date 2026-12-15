@@ -121,6 +121,17 @@ export class StallWatch {
       : this.checkRestart(observation);
   }
 
+  /**
+   * Starts the current restart step's wait over from here, so frames that
+   * arrived while the step was still being carried out do not count as a
+   * recovery.
+   */
+  rebaseStep({ now, frames }: Pick<StallObservation, "now" | "frames">): void {
+    if (this.phase !== "restarting") return;
+    this.stepStart = now;
+    this.lowestFrames = frames;
+  }
+
   private watch({
     now,
     frames,
