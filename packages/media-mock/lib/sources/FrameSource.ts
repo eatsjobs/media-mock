@@ -37,9 +37,18 @@ export interface FrameSource {
    * Paint one frame into the capture canvas. Called on every tick of the
    * drawing loop, so it must be cheap and must not allocate per frame.
    *
+   * Return `false` when the canvas was left as it was. The stream then carries
+   * no new frame, and with `emulateVideoFrameCallback` a video playing it is
+   * not mistaken for one WebKit has stalled.
+   *
    * Omit when providing {@link FrameSource.captureCanvas} instead.
    */
-  drawInto?(ctx: CanvasRenderingContext2D, width: number, height: number): void;
+  drawInto?(
+    ctx: CanvasRenderingContext2D,
+    width: number,
+    height: number,
+    // biome-ignore lint/suspicious/noConfusingVoidType: sources that declare drawInto as returning void must stay assignable
+  ): void | boolean;
 
   /**
    * A canvas this source already renders into. When present, MediaMock captures

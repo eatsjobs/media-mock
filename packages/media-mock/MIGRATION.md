@@ -2,6 +2,22 @@
 
 Upgrading from 1.x reaches the current release through every section below, so read them all — the change most likely to surface in an existing test suite is [`getCapabilities()`](#getcapabilities-now-describes-the-emulated-camera), in 2.0 → 2.1.
 
+## 2.7 → 2.8
+
+No API changed shape; `FrameSource.drawInto` may now return `false`, and a source that returns nothing works as before. With `emulateVideoFrameCallback` on, a test can notice the new [stall recovery](./README.md#webkit-on-linux-sometimes-stops-a-canvas-stream-after-the-first-frame): when a video waiting on `requestVideoFrameCallback` stops showing frames of the mocked stream, the mock logs `media-mock:` warnings and restarts it. Its second and third steps set `srcObject` again and call `load()`, so the element fires `emptied`, `loadedmetadata` and `playing` again, and a `play()` promise still pending then rejects with an `AbortError`.
+
+A custom source that leaves the canvas unchanged on purpose looks the same as a stall. Say so from `drawInto`, and its video is left alone:
+
+```diff
+ drawInto(ctx, width, height) {
+-  if (frozen) return;
++  if (frozen) return false;
+   ctx.drawImage(image, 0, 0, width, height);
+ }
+```
+
+---
+
 ## 2.5 → 2.6
 
 No API changed shape. One behaviour a test can notice: while mocked, `navigator.permissions.query({ name: "camera" })` and `{ name: "microphone" }` report the mock's permission state — `"granted"` unless [`setPermissionState`](./README.md#simulating-the-permission-prompt) says otherwise — instead of whatever the browser would have answered. That matches what the mocked `getUserMedia` already did: it never prompted.

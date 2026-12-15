@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createMediaMock, devices } from "../lib/main";
+import { attach, nextFrame, withFrameCounter } from "./videoHelpers";
 
 /**
  * WebKit on Linux under a virtual monitor never invokes
@@ -12,53 +13,6 @@ const nativeReadyState = Object.getOwnPropertyDescriptor(
   HTMLMediaElement.prototype,
   "readyState",
 )?.get as () => number;
-
-/**
- * Drives the video's decoded frame count by hand.
- *
- * Playwright's WebKit on macOS never starts playback for a canvas stream — the
- * element stays paused and decodes nothing — so a test that waits for real
- * frames there passes only vacuously. The driver decides when to fire from the
- * frame count alone, so supplying it directly tests the same logic in every
- * engine.
- *
- * The rest of the metadata — size, media time — it reads from the element at
- * the moment it fires. A faked frame can land before the element has loaded
- * its metadata (a real one cannot), so compare against the element as it was
- * at delivery, never as it is once the test resumes.
- */
-function withFrameCounter(video: HTMLVideoElement) {
-  const counter = { frames: 0 };
-  Object.defineProperty(video, "getVideoPlaybackQuality", {
-    configurable: true,
-    value: () => ({ totalVideoFrames: counter.frames }),
-  });
-  return counter;
-}
-
-function attach(stream: MediaStream): HTMLVideoElement {
-  const video = document.createElement("video");
-  video.muted = true;
-  video.playsInline = true;
-  video.autoplay = true;
-  document.body.append(video);
-  video.srcObject = stream;
-  return video;
-}
-
-/** Resolves with the first callback's metadata, or null if none arrives. */
-function nextFrame(
-  video: HTMLVideoElement,
-  timeoutMs = 3000,
-): Promise<VideoFrameCallbackMetadata | null> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), timeoutMs);
-    video.requestVideoFrameCallback((_now, metadata) => {
-      clearTimeout(timer);
-      resolve(metadata);
-    });
-  });
-}
 
 describe("emulated requestVideoFrameCallback", () => {
   const mock = createMediaMock();
@@ -163,6 +117,26 @@ describe("emulated requestVideoFrameCallback", () => {
     expect(await pending).not.toBeNull();
 
     expect(await nextFrame(video, 400)).toBeNull();
+  });
+
+  it("should deliver again after the frame count restarts", async () => {
+    mock.mock(devices["iPhone 12"], { emulateVideoFrameCallback: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    const video = attach(stream);
+    videos.push(video);
+    const counter = withFrameCounter(video);
+
+    const first = nextFrame(video);
+    counter.frames = 5;
+    expect(await first).not.toBeNull();
+
+    const second = nextFrame(video);
+    counter.frames = 0;
+    // A poll has to see the reset; 1 right after 5 is no new frame at all.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    counter.frames = 1;
+
+    expect(await second).not.toBeNull();
   });
 
   it("should leave the native readyState alone by default", () => {
